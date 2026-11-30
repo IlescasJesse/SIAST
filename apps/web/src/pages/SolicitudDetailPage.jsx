@@ -24,6 +24,8 @@ import {
   Stepper,
   Step,
   StepLabel,
+  FormControlLabel,
+  Checkbox,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import {
@@ -229,6 +231,10 @@ export const SolicitudDetailPage = () => {
   const [tecnicoSelPaso, setTecnicoSelPaso] = useState("");
   const [dialogReasignar, setDialogReasignar] = useState(false);
   const [subcategoriaSel, setSubcategoriaSel] = useState("");
+  // Admin / Mesa de Ayuda pueden dar la solicitud a un técnico de cualquier área
+  // (casos aislados): lista completa aparte de la filtrada por categoría.
+  const [tecnicosTodos, setTecnicosTodos] = useState([]);
+  const [verTodasAreas, setVerTodasAreas] = useState(false);
 
   // Las mutaciones siguen usando el id interno (la API de acciones es por id).
   const id = solicitud?.id;
@@ -248,6 +254,10 @@ export const SolicitudDetailPage = () => {
       // Cargar técnicos filtrados por la categoría de la solicitud
       const tec = await getTecnicos(s.categoria);
       setTecnicos(tec.data ?? []);
+      if (["ADMIN", "MESA_AYUDA"].includes(user?.rol)) {
+        const todos = await getTecnicos();
+        setTecnicosTodos(todos.data ?? []);
+      }
     } catch {
       setError("Error al cargar la solicitud");
     } finally {
@@ -278,7 +288,13 @@ export const SolicitudDetailPage = () => {
       await asignarSolicitud(id, tecnicoSel);
       setDialogTecnico(false);
       setDisponibilidad(null);
+      setVerTodasAreas(false);
       load();
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudo asignar el técnico",
+        severidad: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -318,6 +334,11 @@ export const SolicitudDetailPage = () => {
       setDialogReasignar(false);
       setSubcategoriaSel("");
       load();
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudo reasignar la solicitud",
+        severidad: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -361,7 +382,13 @@ export const SolicitudDetailPage = () => {
       await asignarPaso(id, dialogAsignarPaso.id, tecnicoSelPaso);
       setDialogAsignarPaso(null);
       setTecnicoSelPaso("");
+      setVerTodasAreas(false);
       load();
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudo asignar el técnico al paso",
+        severidad: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -429,10 +456,20 @@ export const SolicitudDetailPage = () => {
   const solicitudCerrada = ["RESUELTO", "CANCELADO"].includes(solicitud.estado);
   const { pasos, labels } = getPasosYLabels(solicitud.categoria);
   const activeStep = getActiveStep(solicitud.estado, pasos);
+  const esStaffGlobal = ["ADMIN", "MESA_AYUDA"].includes(user?.rol);
+  const usarTodasAreas = esStaffGlobal && verTodasAreas;
+  const tecnicosDialogo = (usarTodasAreas ? tecnicosTodos : tecnicos).filter(
+    (t) => t.id !== solicitud.tecnico?.id,
+  );
   const tecnicosFiltradosPaso = dialogAsignarPaso
     ? // Los admins (solo llegan para Admin / Mesa de Ayuda) pueden tomar cualquier paso.
-      tecnicos.filter((t) => t.rol === dialogAsignarPaso.rolRequerido || t.rol === "ADMIN")
+      (usarTodasAreas ? tecnicosTodos : tecnicos).filter(
+        (t) =>
+          t.id !== dialogAsignarPaso.tecnicoId &&
+          (usarTodasAreas || t.rol === dialogAsignarPaso.rolRequerido || t.rol === "ADMIN"),
+      )
     : [];
+  const tieneTecnico = Boolean(solicitud.tecnico);
   const subcategoriasDisponibles = Object.values(SUBCATEGORIAS_POR_CATEGORIA)
     .flat()
     .filter((s) => s !== solicitud.subcategoria);
@@ -799,13 +836,14 @@ export const SolicitudDetailPage = () => {
                             </Button>
                           )}
 
-                          {/* Botón asignar técnico — Admin/Mesa para pasos PENDIENTE */}
+                          {/* Asignar técnico (paso PENDIENTE) o reasignarlo (paso en curso) */}
                           {puedeAsignarPaso &&
                             !pendienteAceptacion &&
                             !solicitudCerrada &&
-                            anterioresCerrados &&
-                            paso.estado === "PENDIENTE" &&
-                            !paso.tecnicoId && (
+                            ((anterioresCerrados &&
+                              paso.estado === "PENDIENTE" &&
+                              !paso.tecnicoId) ||
+                              (paso.estado === "EN_PROGRESO" && paso.tecnicoId)) && (
                               <Button
                                 size="small"
                                 variant="outlined"
@@ -816,7 +854,7 @@ export const SolicitudDetailPage = () => {
                                   setTecnicoSelPaso("");
                                 }}
                               >
-                                Asignar técnico
+                                {paso.tecnicoId ? "Reasignar técnico" : "Asignar técnico"}
                               </Button>
                             )}
                         </Box>
@@ -873,9 +911,19 @@ export const SolicitudDetailPage = () => {
                         variant="outlined"
                         onClick={() => setDialogTecnico(true)}
                       >
-                        Asignar técnico
+                        {tieneTecnico ? "Reasignar técnico" : "Asignar técnico"}
                       </Button>
                     )}
+                  {/* Reasignar a otra área en cualquier etapa activa (N veces) */}
+                  {puedeTriage && !solicitudCerrada && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => setDialogReasignar(true)}
+                    >
+                      Reasignar a otra área
+                    </Button>
+                  )}
                   {transiciones.map((estado) => (
                     <Button
                       key={estado}
@@ -1061,9 +1109,30 @@ export const SolicitudDetailPage = () => {
           setTecnicoSel("");
         }}
       >
-        <DialogTitle>Asignar técnico</DialogTitle>
+        <DialogTitle>{tieneTecnico ? "Reasignar técnico" : "Asignar técnico"}</DialogTitle>
         <DialogContent sx={{ minWidth: 360 }}>
-          {solicitud?.categoria && (
+          {tieneTecnico && (
+            <Alert severity="info" sx={{ mb: 1.5 }}>
+              Actualmente la atiende {solicitud.tecnico.nombre} {solicitud.tecnico.apellidos}. Se le
+              notificará que ya no está a su cargo.
+            </Alert>
+          )}
+          {esStaffGlobal && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  size="small"
+                  checked={verTodasAreas}
+                  onChange={(e) => {
+                    setVerTodasAreas(e.target.checked);
+                    setTecnicoSel("");
+                  }}
+                />
+              }
+              label="Mostrar técnicos de todas las áreas"
+            />
+          )}
+          {!usarTodasAreas && solicitud?.categoria && (
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
               Mostrando{" "}
               {solicitud.categoria === "TECNOLOGIAS"
@@ -1087,7 +1156,7 @@ export const SolicitudDetailPage = () => {
               label="Técnico"
               onChange={(e) => handleSeleccionarTecnico(e.target.value)}
             >
-              {tecnicos.map((t) => (
+              {tecnicosDialogo.map((t) => (
                 <MenuItem key={t.id} value={t.id}>
                   {t.nombre} {t.apellidos} ({t.rol}) — {t.ticketsActivos ?? 0} activo
                   {t.ticketsActivos === 1 ? "" : "s"}
@@ -1135,6 +1204,12 @@ export const SolicitudDetailPage = () => {
       >
         <DialogTitle>Reasignar a otra área</DialogTitle>
         <DialogContent sx={{ minWidth: 360 }}>
+          {solicitud?.estado !== "ABIERTO" && (
+            <Alert severity="warning" sx={{ mb: 1 }}>
+              La solicitud ya está en atención. Al reasignarla se retira al técnico, el avance de
+              pasos se reinicia y la nueva área deberá aceptarla y asignarle un técnico.
+            </Alert>
+          )}
           <FormControl fullWidth sx={{ mt: 1 }}>
             <InputLabel>Nueva subcategoría</InputLabel>
             <Select
@@ -1178,9 +1253,25 @@ export const SolicitudDetailPage = () => {
         }}
       >
         <DialogTitle>
-          Asignar técnico — {dialogAsignarPaso?.nombre ?? `Paso ${dialogAsignarPaso?.orden}`}
+          {dialogAsignarPaso?.tecnicoId ? "Reasignar técnico" : "Asignar técnico"} —{" "}
+          {dialogAsignarPaso?.nombre ?? `Paso ${dialogAsignarPaso?.orden}`}
         </DialogTitle>
         <DialogContent sx={{ minWidth: 340 }}>
+          {esStaffGlobal && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  size="small"
+                  checked={verTodasAreas}
+                  onChange={(e) => {
+                    setVerTodasAreas(e.target.checked);
+                    setTecnicoSelPaso("");
+                  }}
+                />
+              }
+              label="Mostrar técnicos de todas las áreas"
+            />
+          )}
           {tecnicosFiltradosPaso.length === 0 ? (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
               {`No hay técnicos disponibles con el rol requerido (${dialogAsignarPaso?.rolRequerido}).`}{" "}

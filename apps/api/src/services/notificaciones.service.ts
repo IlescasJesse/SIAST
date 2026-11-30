@@ -248,6 +248,34 @@ export const emitirTicketReasignado = async (params: {
   io?.to("admins").emit("ticket:reasignado", payload);
 };
 
+// Aviso al técnico que deja de atender una solicitud (reasignación de técnico o de área).
+export const emitirTecnicoRelevado = async (params: {
+  ticketId: number;
+  asunto: string;
+  tecnicoIds: number[];
+  motivo: string;
+}) => {
+  const ids = [...new Set(params.tecnicoIds)];
+  await Promise.all(
+    ids.map((usuarioId) =>
+      crearNotificacion({
+        tipo: "TICKET_ACTUALIZADO",
+        titulo: `Solicitud #${params.ticketId} ya no está a tu cargo`,
+        mensaje: `"${params.asunto}" — ${params.motivo}`,
+        usuarioId,
+        ticketId: params.ticketId,
+      }),
+    ),
+  );
+  ids.forEach((id) => {
+    io?.to(`user:${id}`).emit("ticket:relevado", {
+      ticketId: params.ticketId,
+      asunto: params.asunto,
+      mensaje: params.motivo,
+    });
+  });
+};
+
 export const emitirCambioEstado = async (params: {
   ticketId: number;
   estadoAnterior: string;

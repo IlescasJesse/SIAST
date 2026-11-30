@@ -622,12 +622,12 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
     throw Object.assign(new Error("El ticket ya pertenece a esa subcategoría"), { status: 400 });
   }
 
-  // Guard: no reasignar si ya hay técnico trabajando en ella (evita huérfanos de pasos en curso)
-  if (ticket.estado !== "ABIERTO") {
-    throw Object.assign(
-      new Error("Solo se puede reasignar mientras la solicitud está en estado ABIERTO"),
-      { status: 400 },
-    );
+  // Regla de negocio: la reasignación de área se permite N veces y en cualquier etapa
+  // activa (ABIERTO / ASIGNADO / EN_PROGRESO). Solo se bloquea en estados finales.
+  if (ESTADOS_FINALES.includes(ticket.estado)) {
+    throw Object.assign(new Error(`No se puede reasignar una solicitud ${ticket.estado}`), {
+      status: 400,
+    });
   }
 
   await verificarAccesoAreaTicket(ticket.subcategoria, user);
@@ -654,6 +654,17 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
     );
   }
 
+  // Técnicos que estaban atendiendo (asignación directa o paso en curso): se retiran,
+  // la nueva área decide a quién asignarla tras aceptarla.
+  const pasosEnCurso = await prisma.pasoTicket.findMany({
+    where: { ticketId: id, estado: "EN_PROGRESO", tecnicoId: { not: null } },
+    select: { tecnicoId: true },
+  });
+  const tecnicosRelevados = [
+    ...(ticket.tecnicoId ? [ticket.tecnicoId] : []),
+    ...pasosEnCurso.map((p) => p.tecnicoId!),
+  ];
+
   // Los pasos generados por el proceso anterior ya no aplican al nuevo área/subcategoría
   await prisma.pasoTicket.deleteMany({ where: { ticketId: id } });
 
@@ -667,6 +678,11 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
       // La nueva área también debe pasar por triage
       aceptadoPorId: null,
       aceptadoEn: null,
+      // Vuelve a la bandeja de la nueva área sin técnico
+      estado: "ABIERTO",
+      tecnicoId: null,
+      fechaAsignacion: null,
+      fechaInicio: null,
     },
   });
 
@@ -679,11 +695,22 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
     data: {
       ticketId: id,
       estadoAnterior: ticket.estado,
-      estadoNuevo: ticket.estado,
+      estadoNuevo: "ABIERTO",
       usuarioId: user.id,
-      comentario: `Reasignado de ${areaAnterior?.nombre ?? ticket.subcategoria} a ${areaNueva.nombre} por ${user.nombre}`,
+      comentario:
+        `Reasignado de ${areaAnterior?.nombre ?? ticket.subcategoria} a ${areaNueva.nombre} por ${user.nombre}` +
+        (tecnicosRelevados.length > 0 ? " — se retiró al técnico asignado" : ""),
     },
   });
+
+  if (tecnicosRelevados.length > 0) {
+    await notif.emitirTecnicoRelevado({
+      ticketId: id,
+      asunto: ticket.asunto,
+      tecnicoIds: tecnicosRelevados,
+      motivo: `fue reasignada al área ${areaNueva.nombre} por ${user.nombre}`,
+    });
+  }
 
   await notif.emitirTicketReasignado({
     ticketId: id,
@@ -732,6 +759,14 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
   });
   if (!tecnico) throw Object.assign(new Error("Técnico no encontrado"), { status: 404 });
 
+  // Reasignación de técnico: se permite N veces mientras la solicitud siga activa.
+  const tecnicoAnteriorId = ticket.tecnicoId;
+  if (tecnicoAnteriorId === tecnicoId) {
+    throw Object.assign(new Error("La solicitud ya está asignada a ese técnico"), {
+      status: 400,
+    });
+  }
+
   // Admin como asignado: sirve para cualquier categoría, pero solo lo asigna
   // Admin / Mesa de Ayuda (un responsable no puede mandarle trabajo a un admin).
   const asignadoEsAdmin = tecnico.rol === "ADMIN";
@@ -740,10 +775,22 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
       status: 403,
     });
   }
+  if (!asignadoEsAdmin && !esTecnico(tecnico.rol) && !esGestor(tecnico.rol)) {
+    throw Object.assign(new Error("El usuario seleccionado no es técnico ni gestor"), {
+      status: 400,
+    });
+  }
 
-  // Validar que el rol del técnico corresponde a la categoría del ticket
+  // Validar que el rol del técnico corresponde a la categoría del ticket.
+  // Excepción (regla de negocio): Admin / Mesa de Ayuda no pertenecen a un área de
+  // soporte y pueden dársela a un técnico de CUALQUIER área (casos aislados).
   const rolesPermitidos = CATEGORIA_ROL_MAP[ticket.categoria] ?? [];
-  if (!asignadoEsAdmin && rolesPermitidos.length > 0 && !rolesPermitidos.includes(tecnico.rol)) {
+  if (
+    !asignadoEsAdmin &&
+    !esStaffGlobal(user.rol) &&
+    rolesPermitidos.length > 0 &&
+    !rolesPermitidos.includes(tecnico.rol)
+  ) {
     throw Object.assign(
       new Error(
         `El usuario seleccionado no tiene el rol adecuado para solicitudes de ${ticket.categoria}. ` +
@@ -766,9 +813,18 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
     }
   }
 
+  // Si ya estaba EN_PROGRESO se conserva (el trabajo continúa con otro técnico).
+  const estadoNuevo = ticket.estado === "EN_PROGRESO" ? "EN_PROGRESO" : "ASIGNADO";
+  const tecnicoAnterior = tecnicoAnteriorId
+    ? await prisma.usuario.findUnique({
+        where: { id: tecnicoAnteriorId },
+        select: { nombre: true, apellidos: true },
+      })
+    : null;
+
   const updated = await prisma.ticket.update({
     where: { id },
-    data: { tecnicoId, estado: "ASIGNADO", fechaAsignacion: new Date() },
+    data: { tecnicoId, estado: estadoNuevo, fechaAsignacion: new Date() },
     include: ticketInclude,
   });
 
@@ -776,11 +832,22 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
     data: {
       ticketId: id,
       estadoAnterior: ticket.estado,
-      estadoNuevo: "ASIGNADO",
+      estadoNuevo,
       usuarioId: user.id,
-      comentario: `Asignado a ${tecnico.nombre} ${tecnico.apellidos}`,
+      comentario: tecnicoAnterior
+        ? `Técnico reasignado de ${tecnicoAnterior.nombre} ${tecnicoAnterior.apellidos} a ${tecnico.nombre} ${tecnico.apellidos} por ${user.nombre}`
+        : `Asignado a ${tecnico.nombre} ${tecnico.apellidos}`,
     },
   });
+
+  if (tecnicoAnteriorId) {
+    await notif.emitirTecnicoRelevado({
+      ticketId: id,
+      asunto: ticket.asunto,
+      tecnicoIds: [tecnicoAnteriorId],
+      motivo: `fue reasignada a ${tecnico.nombre} ${tecnico.apellidos} por ${user.nombre}`,
+    });
+  }
 
   // Obtener datos del empleado para el mensaje WA al técnico
   const empleado = await prisma.empleado.findUnique({
@@ -1161,20 +1228,29 @@ export const asignarPaso = async (
     });
   }
 
-  if (paso.estado !== "PENDIENTE" || paso.tecnicoId !== null) {
-    throw Object.assign(new Error("El paso ya fue asignado o cerrado"), { status: 400 });
+  // Paso PENDIENTE sin técnico → asignación normal. Paso EN_PROGRESO con técnico →
+  // reasignación (regla de negocio: se puede delegar a otro técnico N veces).
+  const esReasignacion = paso.estado === "EN_PROGRESO" && paso.tecnicoId !== null;
+  const esAsignacionNueva = paso.estado === "PENDIENTE" && paso.tecnicoId === null;
+  if (!esReasignacion && !esAsignacionNueva) {
+    throw Object.assign(new Error("El paso ya fue cerrado"), { status: 400 });
+  }
+  if (paso.tecnicoId === tecnicoId) {
+    throw Object.assign(new Error("El paso ya está asignado a ese técnico"), { status: 400 });
   }
 
   // Guard de orden: los flujos son DIRECTO (1 paso) o SECUENCIAL. Asignar un paso
   // posterior con uno anterior abierto hacía que completarPaso resolviera el ticket
   // con pasos previos sin atender (busca solo pasos con orden mayor).
-  const anteriorAbierto = await prisma.pasoTicket.findFirst({
-    where: { ticketId, orden: { lt: paso.orden }, estado: { notIn: PASO_CERRADO } },
-  });
-  if (anteriorAbierto) {
-    throw Object.assign(new Error(`Primero debe completarse el paso ${anteriorAbierto.orden}`), {
-      status: 400,
+  if (esAsignacionNueva) {
+    const anteriorAbierto = await prisma.pasoTicket.findFirst({
+      where: { ticketId, orden: { lt: paso.orden }, estado: { notIn: PASO_CERRADO } },
     });
+    if (anteriorAbierto) {
+      throw Object.assign(new Error(`Primero debe completarse el paso ${anteriorAbierto.orden}`), {
+        status: 400,
+      });
+    }
   }
 
   const tecnico = await prisma.usuario.findFirst({ where: { id: tecnicoId, activo: true } });
@@ -1187,28 +1263,43 @@ export const asignarPaso = async (
         { status: 403 },
       );
     }
+  } else if (esStaffGlobal(user.rol)) {
+    // Admin / Mesa de Ayuda: técnico de cualquier área (casos aislados).
+    if (!esTecnico(tecnico.rol) && !esGestor(tecnico.rol)) {
+      throw Object.assign(new Error("El usuario seleccionado no es técnico ni gestor"), {
+        status: 400,
+      });
+    }
   } else if (tecnico.rol !== paso.rolRequerido) {
     throw Object.assign(new Error(`Este paso requiere un ${paso.rolRequerido}`), { status: 400 });
   }
 
   const estadoAnteriorTicket = ticketPrevio.estado;
+  const tecnicoAnterior = esReasignacion
+    ? await prisma.usuario.findUnique({
+        where: { id: paso.tecnicoId! },
+        select: { id: true, nombre: true, apellidos: true },
+      })
+    : null;
 
   await prisma.pasoTicket.update({
     where: { id: pasoId },
     data: { tecnicoId, estado: "EN_PROGRESO" },
   });
 
-  // Actualizar tecnicoId del ticket al técnico del paso activo
+  // Actualizar tecnicoId del ticket al técnico del paso activo. En reasignación se
+  // conserva fechaInicio (el trabajo ya había empezado).
   const ticket = await prisma.ticket.update({
     where: { id: ticketId },
     data: {
       tecnicoId,
       estado: "EN_PROGRESO",
-      fechaInicio: new Date(),
+      ...(esReasignacion ? {} : { fechaInicio: new Date() }),
     },
     include: ticketInclude,
   });
 
+  const nombrePaso = `Paso ${paso.orden} — ${paso.nombre ?? `Paso ${paso.orden}`}`;
   // Audit trail — NOT-02: registrar asignación de técnico a paso en historialTicket
   await prisma.historialTicket.create({
     data: {
@@ -1216,9 +1307,20 @@ export const asignarPaso = async (
       estadoAnterior: estadoAnteriorTicket as never,
       estadoNuevo: "EN_PROGRESO",
       usuarioId: user.id,
-      comentario: `Paso ${paso.orden} — ${paso.nombre ?? `Paso ${paso.orden}`}: asignado a ${tecnico.nombre} ${tecnico.apellidos}`,
+      comentario: tecnicoAnterior
+        ? `${nombrePaso}: técnico reasignado de ${tecnicoAnterior.nombre} ${tecnicoAnterior.apellidos} a ${tecnico.nombre} ${tecnico.apellidos} por ${user.nombre}`
+        : `${nombrePaso}: asignado a ${tecnico.nombre} ${tecnico.apellidos}`,
     },
   });
+
+  if (tecnicoAnterior) {
+    await notif.emitirTecnicoRelevado({
+      ticketId,
+      asunto: ticket.asunto,
+      tecnicoIds: [tecnicoAnterior.id],
+      motivo: `${nombrePaso} fue reasignado a ${tecnico.nombre} ${tecnico.apellidos} por ${user.nombre}`,
+    });
+  }
 
   // Notificar al técnico que tiene un nuevo paso asignado
   await notif.emitirPasoAsignado({
