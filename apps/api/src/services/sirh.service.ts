@@ -20,6 +20,10 @@ import { sirhFetch } from "./sirhAuth.service.js";
 const SIRH_ENABLED = process.env.SIRH_ENABLED === "true";
 const SIRH_EMPLOYEES_PATH = "/api/personal/getEmployees";
 
+// Campo `status` (raíz) de PLANTILLA en SIRH: 1 = activo, 2 = baja, 3 = propuesta.
+// Regla de negocio (2026-11-30): SIAST solo trae / deja entrar a empleados con status 1.
+export const SIRH_STATUS_ACTIVO = 1;
+
 // ============================================================
 // Estado de la última sincronización (en memoria)
 // ============================================================
@@ -32,6 +36,7 @@ export interface SyncStatus {
   errores: number;
   totalRecibidos: number;
   totalValidos: number;
+  desactivados: number;
   detalleErrores: { rfc: string; mensaje: string }[];
 }
 
@@ -46,6 +51,7 @@ export const syncStatus: SyncStatus = {
   errores: 0,
   totalRecibidos: 0,
   totalValidos: 0,
+  desactivados: 0,
   detalleErrores: [],
 };
 
@@ -597,7 +603,9 @@ export async function syncEmpleados(): Promise<void> {
 
   console.log(`[SIRH] Registros recibidos: ${todos.length}`);
 
-  const validos = todos.filter((e) => e.RFC && e.RFC.length === 13 && e.status === 1);
+  const validos = todos.filter(
+    (e) => e.RFC && e.RFC.length === 13 && e.status === SIRH_STATUS_ACTIVO,
+  );
   console.log(`[SIRH] Validos (RFC=13, status=1): ${validos.length}`);
 
   let creados = 0;
@@ -634,8 +642,40 @@ export async function syncEmpleados(): Promise<void> {
     }
   }
 
+  // Baja (2) / propuesta (3): si ya existían en SIAST se desactivan (no pueden entrar
+  // por RFC). Solo se toca a quien SIRH reporta explícitamente con otro status — los
+  // invitados por honorarios no vienen en SIRH y no se ven afectados. Si el mismo RFC
+  // tiene también un registro activo (reingreso), se respeta el activo.
+  const rfcsActivos = new Set(validos.map((e) => e.RFC!.toUpperCase().trim()));
+  const noActivos = todos.filter(
+    (e) =>
+      e.status !== SIRH_STATUS_ACTIVO &&
+      e.status != null &&
+      !(e.RFC && rfcsActivos.has(e.RFC.toUpperCase().trim())),
+  );
+  let desactivados = 0;
+  if (noActivos.length > 0) {
+    const rfcs = noActivos.filter((e) => e.RFC).map((e) => e.RFC!.toUpperCase().trim());
+    const sirhIds = noActivos.map((e) => String(e._id));
+    try {
+      const r = await prisma.empleado.updateMany({
+        where: {
+          activo: true,
+          OR: [{ rfc: { in: rfcs } }, { sirhId: { in: sirhIds } }],
+          NOT: { rfc: { in: [...rfcsActivos] } },
+        },
+        data: { activo: false },
+      });
+      desactivados = r.count;
+    } catch (err) {
+      console.error("[SIRH] Error al desactivar empleados con baja/propuesta:", err);
+    }
+  }
+  console.log(`[SIRH] Desactivados (status 2 baja / 3 propuesta): ${desactivados}`);
+
   syncStatus.ultimaSync = new Date();
   syncStatus.enProgreso = false;
+  syncStatus.desactivados = desactivados;
   syncStatus.creados = creados;
   syncStatus.actualizados = actualizados;
   syncStatus.errores = errores;
@@ -662,7 +702,14 @@ export async function fetchEmpleadoByRfc(rfc: string): Promise<boolean> {
   try {
     const resp = await sirhFetch(`/api/personal/getemployee/${encodeURIComponent(rfcUp)}`);
     if (resp.ok) {
-      emp = elegirEmpleadoSirh(await resp.json(), { rfc: rfcUp });
+      const data = await resp.json();
+      // getemployee puede traer varios registros del mismo RFC (p. ej. una baja y un
+      // reingreso): preferir el activo.
+      const lista = (Array.isArray(data) ? data : data ? [data] : []) as SirhEmpleado[];
+      emp =
+        lista.find(
+          (e) => e?.RFC?.toUpperCase().trim() === rfcUp && e.status === SIRH_STATUS_ACTIVO,
+        ) ?? elegirEmpleadoSirh(data, { rfc: rfcUp });
     } else if (resp.status !== 404) {
       console.warn(
         `[SIRH] Error ${resp.status} buscando RFC ${rfcUp} — intentando con plantilla completa`,
@@ -679,7 +726,8 @@ export async function fetchEmpleadoByRfc(rfc: string): Promise<boolean> {
   if (!emp) {
     try {
       const todos = await fetchAllEmployees();
-      emp = todos.find((e) => e.RFC?.toUpperCase().trim() === rfcUp) ?? null;
+      const delRfc = todos.filter((e) => e.RFC?.toUpperCase().trim() === rfcUp);
+      emp = delRfc.find((e) => e.status === SIRH_STATUS_ACTIVO) ?? delRfc[0] ?? null;
     } catch (err) {
       console.warn(`[SIRH] No se pudo consultar SIRH para RFC ${rfcUp}:`, (err as Error).message);
       return false;
@@ -688,6 +736,14 @@ export async function fetchEmpleadoByRfc(rfc: string): Promise<boolean> {
 
   if (!emp) {
     console.log(`[SIRH] RFC ${rfcUp} no encontrado en SIRH`);
+    return false;
+  }
+
+  // Solo status 1 (activo). Baja / propuesta no se importan ni se reactivan.
+  if (emp.status !== SIRH_STATUS_ACTIVO) {
+    console.log(
+      `[SIRH] RFC ${rfcUp} con status ${emp.status ?? "?"} en SIRH (no activo) — omitido`,
+    );
     return false;
   }
 
