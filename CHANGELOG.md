@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.5.0 — 2026-11-30 · MENOR
+
+- Permitir reasignar área en cualquier etapa y reasignar técnico en solicitudes — Jesse Ilescas (`9ec9ef7`)
+
 ## v1.4.2 — 2026-11-12 · ARREGLO
 
 - Corregir selección de áreas en el visor 3D con touch, en vista Edificio y con Mover/Redimensionar — Jesse Ilescas (`3a37b19`)
