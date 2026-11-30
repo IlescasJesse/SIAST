@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.5.1 — 2026-11-30 · ARREGLO
+
+- Sincronizar desde SIRH solo empleados con status activo (1) — Jesse Ilescas (`58b4b9c`)
+
 ## v1.5.0 — 2026-11-30 · MENOR
 
 - Permitir reasignar área en cualquier etapa y reasignar técnico en solicitudes — Jesse Ilescas (`9ec9ef7`)
