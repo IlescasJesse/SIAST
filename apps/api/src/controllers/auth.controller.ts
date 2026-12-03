@@ -106,6 +106,43 @@ export const changePassword = async (req: AuthRequest, res: Response, next: Next
   }
 };
 
+// ── Datos de contacto del staff (Perfil) ───────────────────────────────────────
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const actualizarContactoStaff = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const user = req.user!;
+    if (user.rol === "EMPLEADO") {
+      res.status(403).json({ error: "Solo para personal de staff" });
+      return;
+    }
+    const { email, telefono } = req.body as { email?: string | null; telefono?: string | null };
+    const emailLimpio = email?.trim() || null;
+    const telLimpio = telefono?.replace(/\D/g, "") || null;
+    if (emailLimpio && (emailLimpio.length > 200 || !EMAIL_RE.test(emailLimpio))) {
+      res.status(400).json({ error: "Correo inválido" });
+      return;
+    }
+    if (telLimpio && !/^\d{10}$/.test(telLimpio)) {
+      res.status(400).json({ error: "El teléfono debe tener 10 dígitos" });
+      return;
+    }
+    const u = await prisma.usuario.update({
+      where: { id: user.id },
+      data: { email: emailLimpio, telefono: telLimpio },
+      select: { email: true, telefono: true },
+    });
+    res.json(u);
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ── Preferencia de notificaciones por WhatsApp (Perfil, solo EMPLEADO) ────────
 
 export const actualizarNotificacionesWhatsapp = async (
@@ -306,11 +343,63 @@ export const me = async (req: AuthRequest, res: Response, next: NextFunction) =>
         },
       );
     } else {
-      const u = await prisma.usuario.findUnique({
-        where: { id: user.id },
-        select: { id: true, nombre: true, apellidos: true, usuario: true, rol: true, email: true },
-      });
-      res.json(u);
+      const inicioMes = new Date();
+      inicioMes.setDate(1);
+      inicioMes.setHours(0, 0, 0, 0);
+      const [u, asignadosActivos, enProgreso, resueltosMes, resueltosTotal, accesos] =
+        await Promise.all([
+          prisma.usuario.findUnique({
+            where: { id: user.id },
+            select: {
+              id: true,
+              nombre: true,
+              apellidos: true,
+              usuario: true,
+              rol: true,
+              email: true,
+              telefono: true,
+              rfc: true,
+              esEmpleadoEstructura: true,
+              createdAt: true,
+              areaSoporte: { select: { nombre: true } },
+            },
+          }),
+          prisma.ticket.count({
+            where: {
+              tecnicoId: user.id,
+              activo: true,
+              estado: { in: ["ASIGNADO", "EN_PROGRESO"] },
+            },
+          }),
+          prisma.ticket.count({
+            where: { tecnicoId: user.id, activo: true, estado: "EN_PROGRESO" },
+          }),
+          prisma.ticket.count({
+            where: {
+              tecnicoId: user.id,
+              activo: true,
+              estado: "RESUELTO",
+              fechaResolucion: { gte: inicioMes },
+            },
+          }),
+          prisma.ticket.count({
+            where: { tecnicoId: user.id, activo: true, estado: "RESUELTO" },
+          }),
+          prisma.logAcceso.findMany({
+            where: { usuarioId: user.id, resultado: "OK" },
+            orderBy: { createdAt: "desc" },
+            take: 5,
+            select: { createdAt: true, ipAddress: true, userAgent: true },
+          }),
+        ]);
+      res.json(
+        u && {
+          ...u,
+          areaSoporte: u.areaSoporte?.nombre ?? null,
+          estadisticas: { asignadosActivos, enProgreso, resueltosMes, resueltosTotal },
+          ultimosAccesos: accesos,
+        },
+      );
     }
   } catch (err) {
     next(err);

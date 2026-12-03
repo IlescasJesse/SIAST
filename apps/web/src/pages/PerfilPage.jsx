@@ -15,22 +15,122 @@ import {
   Switch,
   FormControlLabel,
   Autocomplete,
+  Chip,
+  Stack,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText,
 } from "@mui/material";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
+import AssignmentIndOutlinedIcon from "@mui/icons-material/AssignmentIndOutlined";
+import AutorenewOutlinedIcon from "@mui/icons-material/AutorenewOutlined";
+import TaskAltOutlinedIcon from "@mui/icons-material/TaskAltOutlined";
+import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
+import LoginOutlinedIcon from "@mui/icons-material/LoginOutlined";
+import BadgeOutlinedIcon from "@mui/icons-material/BadgeOutlined";
+import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import ContactMailOutlinedIcon from "@mui/icons-material/ContactMailOutlined";
+import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import { useAuthStore } from "../store/auth.js";
 import {
   updatePassword,
   updateNotificacionesWhatsapp,
   getPerfil,
   completarPerfil,
+  updateContactoStaff,
 } from "../api/usuarios.js";
 import { getAreasSugeridas } from "../api/catalogos.js";
 import { BuildingViewer } from "../components/Building3D/BuildingViewer.jsx";
+import { MAX_TICKETS_ACTIVOS_EMPLEADO, LABEL_ROL } from "@stf/shared";
 
 const TEL_REGEX = /^\d{10}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Dominio institucional fijo de la Secretaría de Finanzas de Oaxaca.
 const DOMINIO_INSTITUCIONAL = "@finanzasoaxaca.gob.mx";
+
+const fmtFecha = (d) =>
+  d
+    ? new Date(d).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })
+    : "—";
+const fmtFechaHora = (d) =>
+  d
+    ? new Date(d).toLocaleString("es-MX", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "—";
+// Resumen legible del user-agent (navegador + sistema), sin librerías.
+const describirAgente = (ua = "") => {
+  const nav = /Edg\//.test(ua)
+    ? "Edge"
+    : /Chrome\//.test(ua)
+      ? "Chrome"
+      : /Firefox\//.test(ua)
+        ? "Firefox"
+        : /Safari\//.test(ua)
+          ? "Safari"
+          : "Navegador";
+  const so = /Windows/.test(ua)
+    ? "Windows"
+    : /Android/.test(ua)
+      ? "Android"
+      : /iPhone|iPad/.test(ua)
+        ? "iOS"
+        : /Mac OS/.test(ua)
+          ? "macOS"
+          : /Linux/.test(ua)
+            ? "Linux"
+            : "";
+  return so ? `${nav} en ${so}` : nav;
+};
+
+const iniciales = (texto = "") =>
+  texto
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase() || "U";
+
+const Dato = ({ label, children, mono }) => (
+  <Box>
+    <Typography variant="caption" color="text.secondary">
+      {label}
+    </Typography>
+    <Typography
+      variant="body2"
+      fontFamily={mono ? "monospace" : undefined}
+      sx={{ wordBreak: "break-word" }}
+    >
+      {children || "—"}
+    </Typography>
+  </Box>
+);
+
+const Stat = ({ icon, label, value, color }) => (
+  <Card variant="outlined" sx={{ height: "100%" }}>
+    <CardContent sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+      <Avatar
+        sx={{ bgcolor: `${color}.main`, color: `${color}.contrastText`, width: 44, height: 44 }}
+      >
+        {icon}
+      </Avatar>
+      <Box>
+        <Typography variant="h5" fontWeight={700} lineHeight={1.1}>
+          {value ?? 0}
+        </Typography>
+        <Typography variant="caption" color="text.secondary">
+          {label}
+        </Typography>
+      </Box>
+    </CardContent>
+  </Card>
+);
 
 export const PerfilPage = () => {
   const { user, updateUser } = useAuthStore();
@@ -108,6 +208,61 @@ export const PerfilPage = () => {
       .catch(() => {})
       .finally(() => setAreasLoading(false));
   }, [isEmpleado]);
+
+  // ── Perfil de staff: datos completos, estadísticas y últimos accesos ─────
+  const [staff, setStaff] = useState(null);
+  const [staffForm, setStaffForm] = useState({ email: "", telefono: "" });
+  const [staffMsg, setStaffMsg] = useState(null);
+  const [staffSaving, setStaffSaving] = useState(false);
+
+  useEffect(() => {
+    if (isEmpleado) return;
+    getPerfil()
+      .then((p) => {
+        setStaff(p);
+        setStaffForm({ email: p?.email ?? "", telefono: p?.telefono ?? "" });
+      })
+      .catch(() => {});
+  }, [isEmpleado]);
+
+  const staffTelValido = !staffForm.telefono || TEL_REGEX.test(staffForm.telefono);
+  const staffEmailValido = !staffForm.email.trim() || EMAIL_REGEX.test(staffForm.email.trim());
+  const staffContactoCambio =
+    staff &&
+    (staffForm.email.trim() !== (staff.email ?? "") ||
+      staffForm.telefono !== (staff.telefono ?? ""));
+
+  const handleGuardarStaff = async (e) => {
+    e.preventDefault();
+    if (!staffTelValido || !staffEmailValido) return;
+    setStaffSaving(true);
+    setStaffMsg(null);
+    try {
+      const r = await updateContactoStaff({
+        email: staffForm.email.trim() || null,
+        telefono: staffForm.telefono || null,
+      });
+      setStaff((s) => ({ ...s, ...r }));
+      setStaffForm({ email: r.email ?? "", telefono: r.telefono ?? "" });
+      setStaffMsg({ type: "success", text: "Datos de contacto actualizados" });
+    } catch (err) {
+      setStaffMsg({
+        type: "error",
+        text: err.response?.data?.error ?? "Error al actualizar los datos de contacto",
+      });
+    } finally {
+      setStaffSaving(false);
+    }
+  };
+
+  const nombreMostrado =
+    user?.nombreCompleto ?? `${user?.nombre ?? ""} ${user?.apellidos ?? ""}`.trim();
+  const rolLabel = LABEL_ROL[user?.rol] ?? user?.rol?.replace(/_/g, " ");
+  const stats = staff?.estadisticas;
+  const tieneStats =
+    stats &&
+    (/TECNICO|RESPONSABLE|GESTOR/.test(user?.rol ?? "") ||
+      stats.asignadosActivos + stats.resueltosTotal > 0);
 
   const areaSeleccionada = useMemo(
     () => areas.find((a) => a.id === contactoForm?.areaId) ?? null,
@@ -228,33 +383,63 @@ export const PerfilPage = () => {
   const { ConfirmDialog } = useUnsavedChanges(isDirty && !isEmpleado);
 
   return (
-    <Box sx={{ maxWidth: 900 }}>
+    <Box>
       <Typography variant="h5" fontWeight={700} gutterBottom>
         Mi Perfil
       </Typography>
 
       {/* Info */}
-      <Card sx={{ mb: 3 }}>
-        <CardContent>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 2 }}>
-            <Avatar sx={{ width: 56, height: 56, bgcolor: "primary.dark", fontSize: 22 }}>
-              {((user?.nombre ?? user?.nombreCompleto)?.[0] ?? "U").toUpperCase()}
+      <Card sx={{ mb: 3, overflow: "hidden" }}>
+        <Box
+          sx={{
+            height: 72,
+            background: (t) =>
+              `linear-gradient(120deg, ${t.palette.primary.dark} 0%, ${t.palette.primary.main} 100%)`,
+          }}
+        />
+        <CardContent sx={{ pt: 0 }}>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: { xs: "flex-start", sm: "flex-end" },
+              flexDirection: { xs: "column", sm: "row" },
+              gap: 2,
+              mt: -4.5,
+              mb: 2,
+            }}
+          >
+            <Avatar
+              sx={{
+                width: 84,
+                height: 84,
+                bgcolor: "primary.dark",
+                fontSize: 30,
+                fontWeight: 700,
+                border: "4px solid",
+                borderColor: "background.paper",
+              }}
+            >
+              {iniciales(nombreMostrado)}
             </Avatar>
-            <Box>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="h6" fontWeight={700}>
-                {user?.nombreCompleto ?? `${user?.nombre ?? ""} ${user?.apellidos ?? ""}`.trim()}
+                {nombreMostrado}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {{
-                  ADMIN: "Administrador",
-                  TECNICO_TI: "Técnico TI",
-                  TECNICO_SERVICIOS: "Técnico en Servicios",
-                  MESA_AYUDA: "Mesa de Ayuda",
-                  GESTOR_RECURSOS_MATERIALES: "Gestor de Recursos Materiales",
-                  EMPLEADO: "Empleado",
-                }[user?.rol] ?? user?.rol?.replace(/_/g, " ")}
-              </Typography>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
+                <Chip size="small" color="primary" label={rolLabel} />
+                {!isEmpleado && staff?.areaSoporte && (
+                  <Chip size="small" variant="outlined" label={`Área: ${staff.areaSoporte}`} />
+                )}
+                {!isEmpleado && staff?.esEmpleadoEstructura && (
+                  <Chip size="small" variant="outlined" label="Personal de estructura" />
+                )}
+              </Stack>
             </Box>
+            {!isEmpleado && staff?.createdAt && (
+              <Typography variant="caption" color="text.secondary">
+                En SIAST desde {fmtFecha(staff.createdAt)}
+              </Typography>
+            )}
           </Box>
 
           <Divider sx={{ my: 2 }} />
@@ -262,7 +447,7 @@ export const PerfilPage = () => {
           <Grid container spacing={2}>
             {isEmpleado ? (
               <>
-                <Grid item xs={6}>
+                <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="caption" color="text.secondary">
                     RFC
                   </Typography>
@@ -270,7 +455,7 @@ export const PerfilPage = () => {
                     {user?.rfc}
                   </Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="caption" color="text.secondary">
                     Área
                   </Typography>
@@ -278,58 +463,75 @@ export const PerfilPage = () => {
                     {areaSeleccionada?.label ?? perfil?.area ?? user?.area ?? "—"}
                   </Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="caption" color="text.secondary">
                     Piso
                   </Typography>
                   <Typography variant="body2">{perfil?.piso ?? user?.piso ?? "—"}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="caption" color="text.secondary">
                     Puesto
                   </Typography>
                   <Typography variant="body2">{perfil?.puesto ?? "—"}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="caption" color="text.secondary">
                     Adscripción
                   </Typography>
                   <Typography variant="body2">{perfil?.adscripcion ?? "—"}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="caption" color="text.secondary">
                     Departamento
                   </Typography>
                   <Typography variant="body2">{perfil?.departamento ?? "—"}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="caption" color="text.secondary">
                     Extensión
                   </Typography>
                   <Typography variant="body2">{perfil?.extension ?? "—"}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="caption" color="text.secondary">
                     Solicitudes activas
                   </Typography>
-                  <Typography variant="body2">{user?.ticketsActivos ?? 0} / 2</Typography>
+                  <Typography variant="body2">
+                    {user?.ticketsActivos ?? 0} / {MAX_TICKETS_ACTIVOS_EMPLEADO}
+                  </Typography>
                 </Grid>
               </>
             ) : (
               <>
-                <Grid item xs={6}>
-                  <Typography variant="caption" color="text.secondary">
-                    Usuario
-                  </Typography>
-                  <Typography variant="body2" fontFamily="monospace">
-                    {user?.usuario}
-                  </Typography>
+                <Grid item xs={12} sm={6} md={3}>
+                  <Dato label="Usuario" mono>
+                    {user?.usuario ?? staff?.usuario}
+                  </Dato>
                 </Grid>
-                <Grid item xs={6}>
-                  <Typography variant="caption" color="text.secondary">
-                    Rol
-                  </Typography>
-                  <Typography variant="body2">{user?.rol?.replace(/_/g, " ")}</Typography>
+                <Grid item xs={12} sm={6} md={3}>
+                  <Dato label="Rol">{rolLabel}</Dato>
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <Dato label="Correo">{staff?.email}</Dato>
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <Dato label="Teléfono">{staff?.telefono}</Dato>
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <Dato label="Área de soporte">{staff?.areaSoporte}</Dato>
+                </Grid>
+                {staff?.rfc && (
+                  <Grid item xs={12} sm={6} md={3}>
+                    <Dato label="RFC" mono>
+                      {staff.rfc}
+                    </Dato>
+                  </Grid>
+                )}
+                <Grid item xs={12} sm={6} md={3}>
+                  <Dato label="Acceso anterior">
+                    {fmtFechaHora(staff?.ultimosAccesos?.[1]?.createdAt)}
+                  </Dato>
                 </Grid>
               </>
             )}
@@ -573,59 +775,218 @@ export const PerfilPage = () => {
         </Card>
       )}
 
-      {/* Cambio de contraseña — solo staff */}
+      {/* Desempeño — staff con solicitudes asignadas */}
+      {!isEmpleado && tieneStats && (
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          <Grid item xs={12} sm={6} md={3}>
+            <Stat
+              icon={<AssignmentIndOutlinedIcon />}
+              label="Asignadas activas"
+              value={stats.asignadosActivos}
+              color="primary"
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <Stat
+              icon={<AutorenewOutlinedIcon />}
+              label="En progreso"
+              value={stats.enProgreso}
+              color="warning"
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <Stat
+              icon={<TaskAltOutlinedIcon />}
+              label="Resueltas este mes"
+              value={stats.resueltosMes}
+              color="success"
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <Stat
+              icon={<EmojiEventsOutlinedIcon />}
+              label="Resueltas en total"
+              value={stats.resueltosTotal}
+              color="secondary"
+            />
+          </Grid>
+        </Grid>
+      )}
+
       {!isEmpleado && (
-        <Card>
-          <CardContent>
-            <Typography variant="subtitle1" fontWeight={700} gutterBottom>
-              Cambiar contraseña
-            </Typography>
-            <Box
-              component="form"
-              onSubmit={handlePassword}
-              sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 1 }}
-            >
-              {msg && <Alert severity={msg.type}>{msg.text}</Alert>}
-              <TextField
-                label="Contraseña actual"
-                type="password"
-                value={passwordForm.actual}
-                onChange={(e) => set("actual", e.target.value)}
-                fullWidth
-                required
-                autoComplete="current-password"
-              />
-              <TextField
-                label="Nueva contraseña"
-                type="password"
-                value={passwordForm.nueva}
-                onChange={(e) => set("nueva", e.target.value)}
-                fullWidth
-                required
-                autoComplete="new-password"
-                helperText="Mínimo 8 caracteres"
-              />
-              <TextField
-                label="Confirmar nueva contraseña"
-                type="password"
-                value={passwordForm.confirmar}
-                onChange={(e) => set("confirmar", e.target.value)}
-                fullWidth
-                required
-                autoComplete="new-password"
-              />
-              <Button
-                type="submit"
-                variant="contained"
-                disabled={
-                  saving || !passwordForm.actual || !passwordForm.nueva || !passwordForm.confirmar
-                }
-              >
-                {saving ? <CircularProgress size={20} color="inherit" /> : "Actualizar contraseña"}
-              </Button>
-            </Box>
-          </CardContent>
-        </Card>
+        <Grid container spacing={3}>
+          {/* Datos de contacto — staff */}
+          <Grid item xs={12} md={6}>
+            <Card sx={{ height: "100%" }}>
+              <CardContent>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                  <ContactMailOutlinedIcon color="primary" fontSize="small" />
+                  <Typography variant="subtitle1" fontWeight={700}>
+                    Datos de contacto
+                  </Typography>
+                </Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Se usan para avisarte de solicitudes asignadas y para que Mesa de Ayuda te
+                  localice.
+                </Typography>
+                <Box
+                  component="form"
+                  onSubmit={handleGuardarStaff}
+                  sx={{ display: "flex", flexDirection: "column", gap: 2 }}
+                >
+                  {staffMsg && <Alert severity={staffMsg.type}>{staffMsg.text}</Alert>}
+                  <TextField
+                    label="Correo"
+                    type="email"
+                    value={staffForm.email}
+                    onChange={(e) => setStaffForm((f) => ({ ...f, email: e.target.value }))}
+                    error={!staffEmailValido}
+                    helperText={!staffEmailValido ? "Correo inválido" : " "}
+                    fullWidth
+                    disabled={!staff}
+                  />
+                  <TextField
+                    label="Teléfono celular"
+                    value={staffForm.telefono}
+                    onChange={(e) =>
+                      setStaffForm((f) => ({
+                        ...f,
+                        telefono: e.target.value.replace(/\D/g, "").slice(0, 10),
+                      }))
+                    }
+                    error={!staffTelValido}
+                    helperText={
+                      !staffTelValido ? "Deben ser 10 dígitos" : "10 dígitos — Ej: 9512345678"
+                    }
+                    inputProps={{ inputMode: "numeric", maxLength: 10 }}
+                    fullWidth
+                    disabled={!staff}
+                  />
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    disabled={
+                      !staffContactoCambio || !staffTelValido || !staffEmailValido || staffSaving
+                    }
+                    sx={{ alignSelf: "flex-start" }}
+                  >
+                    {staffSaving ? <CircularProgress size={20} color="inherit" /> : "Guardar"}
+                  </Button>
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+
+          {/* Cambio de contraseña — solo staff */}
+          <Grid item xs={12} md={6}>
+            <Card sx={{ height: "100%" }}>
+              <CardContent>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                  <LockOutlinedIcon color="primary" fontSize="small" />
+                  <Typography variant="subtitle1" fontWeight={700}>
+                    Cambiar contraseña
+                  </Typography>
+                </Box>
+                <Box
+                  component="form"
+                  onSubmit={handlePassword}
+                  sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 1 }}
+                >
+                  {msg && <Alert severity={msg.type}>{msg.text}</Alert>}
+                  <TextField
+                    label="Contraseña actual"
+                    type="password"
+                    value={passwordForm.actual}
+                    onChange={(e) => set("actual", e.target.value)}
+                    fullWidth
+                    required
+                    autoComplete="current-password"
+                  />
+                  <TextField
+                    label="Nueva contraseña"
+                    type="password"
+                    value={passwordForm.nueva}
+                    onChange={(e) => set("nueva", e.target.value)}
+                    fullWidth
+                    required
+                    autoComplete="new-password"
+                    helperText="Mínimo 8 caracteres"
+                  />
+                  <TextField
+                    label="Confirmar nueva contraseña"
+                    type="password"
+                    value={passwordForm.confirmar}
+                    onChange={(e) => set("confirmar", e.target.value)}
+                    fullWidth
+                    required
+                    autoComplete="new-password"
+                  />
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    disabled={
+                      saving ||
+                      !passwordForm.actual ||
+                      !passwordForm.nueva ||
+                      !passwordForm.confirmar
+                    }
+                    sx={{ alignSelf: "flex-start" }}
+                  >
+                    {saving ? (
+                      <CircularProgress size={20} color="inherit" />
+                    ) : (
+                      "Actualizar contraseña"
+                    )}
+                  </Button>
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+
+          {/* Actividad reciente de inicio de sesión */}
+          <Grid item xs={12}>
+            <Card>
+              <CardContent>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                  <HistoryOutlinedIcon color="primary" fontSize="small" />
+                  <Typography variant="subtitle1" fontWeight={700}>
+                    Inicios de sesión recientes
+                  </Typography>
+                </Box>
+                <Typography variant="body2" color="text.secondary">
+                  Si ves un acceso que no reconoces, cambia tu contraseña y avisa al administrador.
+                </Typography>
+                {staff?.ultimosAccesos?.length ? (
+                  <List dense>
+                    {staff.ultimosAccesos.map((a, i) => (
+                      <ListItem
+                        key={i}
+                        disableGutters
+                        divider={i < staff.ultimosAccesos.length - 1}
+                      >
+                        <ListItemIcon sx={{ minWidth: 36 }}>
+                          {i === 0 ? (
+                            <BadgeOutlinedIcon color="success" fontSize="small" />
+                          ) : (
+                            <LoginOutlinedIcon fontSize="small" />
+                          )}
+                        </ListItemIcon>
+                        <ListItemText
+                          primary={`${fmtFechaHora(a.createdAt)}${i === 0 ? " · sesión actual" : ""}`}
+                          secondary={`${describirAgente(a.userAgent ?? "")}${a.ipAddress ? ` · IP ${a.ipAddress}` : ""}`}
+                        />
+                      </ListItem>
+                    ))}
+                  </List>
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {staff ? "Sin registros." : <CircularProgress size={18} />}
+                  </Typography>
+                )}
+              </CardContent>
+            </Card>
+          </Grid>
+        </Grid>
       )}
 
       {/* Confirmación de cambios sin guardar */}
