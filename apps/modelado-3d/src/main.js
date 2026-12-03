@@ -627,8 +627,8 @@ window.SIAST3D = {
 
   highlightRoom(floorId, roomId) {
     highlightRoom(roomMeshes, roomId);
-    const room = liveRoomMap[roomId];
-    if (room) showInfoPanel(room);
+    // Sin info-panel: al enfocar desde React (detalle de solicitud) la barra del
+    // área enfocada ya muestra nombre y piso; el panel salía como tarjeta duplicada.
     if (floorId !== undefined && floorId !== -1) {
       this.goToFloor(typeof floorId === "string" ? parseInt(floorId, 10) : floorId);
     }
