@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.6.1 — 2026-12-03 · ARREGLO
+
+- Emparejar sync de SIRH por RFC y agregar script de reconciliación de nombres cruzados — Jesse Ilescas (`0925f3d`)
+
 ## v1.6.0 — 2026-12-03 · MENOR
 
 - Permitir comentar a empleados y personal por honorarios en solicitudes — Jesse Ilescas (`a20b86f`)
