@@ -59,6 +59,28 @@ type Hallazgo = {
   notas?: string[];
 };
 
+// Teléfono: el sync viejo copiaba TEL_PERSONAL del documento de PLANTILLA ligado por
+// sirhId, que pudo ser de otra persona. Si el teléfono actual es, según SIRH, de otro
+// RFC (y no de éste), se reemplaza por el propio (o se borra) y se apagan las
+// notificaciones por WhatsApp. Si no es de nadie en SIRH lo capturó el empleado: se respeta.
+let rfcsPorTelefono = new Map<string, Set<string>>();
+function revisarTelefono(
+  rfc: string,
+  actual: string | null,
+  propio: string | null,
+  h: Hallazgo,
+) {
+  const tel = actual?.trim();
+  if (!tel) return;
+  const duenos = [...(rfcsPorTelefono.get(tel) ?? [])];
+  if (duenos.length > 0 && !duenos.includes(rfc)) {
+    h.cambios = { ...h.cambios, telefono: propio, notificacionesWhatsapp: false };
+    (h.notas ??= []).push(`teléfono es de ${duenos.join(", ")} en SIRH → se reemplaza`);
+  } else if (propio && tel !== propio) {
+    (h.notas ??= []).push("teléfono distinto a SIRH pero no es de otra persona → se conserva");
+  }
+}
+
 async function main() {
   console.log(`[reconciliar-sirh] Modo: ${APLICAR ? "APLICAR" : "SIMULACIÓN (no escribe)"}`);
   const todos = await fetchAllEmployees();
@@ -68,7 +90,7 @@ async function main() {
   const activosPorRfc = new Map<string, SirhEmpleado[]>();
   const cualquieraPorRfc = new Map<string, SirhEmpleado[]>();
   const rfcsPorNombre = new Map<string, Set<string>>();
-  const rfcsPorTelefono = new Map<string, Set<string>>();
+  rfcsPorTelefono = new Map<string, Set<string>>();
   for (const e of todos) {
     porId.set(String(e._id), e);
     const rfc = rfcDe(e);
@@ -120,13 +142,26 @@ async function main() {
     if (activos.length === 0) {
       const ligado = emp.sirhId ? porId.get(emp.sirhId) : undefined;
       if (ligado && rfcDe(ligado) !== emp.rfc) {
-        hallazgos.push({
+        // La plaza (documento de PLANTILLA) ya es de otra persona o está VACANTE: se
+        // quita el enlace. No se desactiva aquí: eso lo decide RH / el admin.
+        const h: Hallazgo = {
           rfc: emp.rfc,
           tipo: "SIRHID_AJENO",
           siast,
-          sirhIdLigadoEnSirhA: `${rfcDe(ligado)} ${nombreSirh(ligado)}`,
+          sirhIdLigadoEnSirhA: `${rfcDe(ligado) || "(sin RFC)"} ${nombreSirh(ligado)}`,
+          nombreSiastEsDelRfc: [...(rfcsPorNombre.get(norm(emp.nombreCompleto)) ?? [])].filter(
+            (r) => r !== emp.rfc,
+          ),
           cambios: { sirhId: null },
-        });
+          notas: [],
+        };
+        if (h.nombreSiastEsDelRfc!.length) {
+          h.notas!.push(
+            `su nombre está en SIRH con RFC ${h.nombreSiastEsDelRfc} (¿RFC corregido en SIRH o nombre de otra persona?) → revisar a mano`,
+          );
+        }
+        revisarTelefono(emp.rfc, emp.telefono, null, h);
+        hallazgos.push(h);
       } else {
         const otros = cualquieraPorRfc.get(emp.rfc) ?? [];
         hallazgos.push({
@@ -192,18 +227,9 @@ async function main() {
       } else {
         base.notas!.push("área conservada (perfil completo)");
       }
-      // Teléfono: solo si es el de otra persona según SIRH (lo copió el sync viejo).
-      // Si no coincide con nadie en SIRH, lo capturó el propio empleado: se respeta.
-      const tel = emp.telefono?.trim();
-      const duenosTel = tel ? [...(rfcsPorTelefono.get(tel) ?? [])] : [];
-      if (tel && duenosTel.length > 0 && !duenosTel.includes(emp.rfc)) {
-        cambios.telefono = datos.telefono ?? null;
-        cambios.notificacionesWhatsapp = false;
-        base.notas!.push(`teléfono era de ${duenosTel.join(", ")} → se reemplaza`);
-      } else if (tel && tel !== datos.telefono) {
-        base.notas!.push("teléfono distinto a SIRH pero no es de otra persona → se conserva");
-      }
     }
+    base.cambios = cambios;
+    revisarTelefono(emp.rfc, emp.telefono, datos.telefono ?? null, base);
     base.cambios = cambios;
     hallazgos.push(base);
   }
@@ -215,7 +241,7 @@ async function main() {
   }, {});
   console.log("[reconciliar-sirh] Resumen:", resumen);
 
-  for (const h of hallazgos.filter((x) => x.tipo === "IDENTIDAD_CRUZADA" || SOLO_RFC)) {
+  for (const h of hallazgos.filter((x) => x.tipo !== "SIN_ACTIVO_EN_SIRH" || SOLO_RFC)) {
     console.log(`\n  ${h.tipo}  RFC ${h.rfc}`);
     console.log(`    SIAST: ${h.siast.nombre}  (sirhId ${h.siast.sirhId ?? "—"})`);
     if (h.sirh) console.log(`    SIRH : ${h.sirh.nombre}  (_id ${h.sirh._id})`);
