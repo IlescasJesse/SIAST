@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.7.0 — 2026-12-03 · MENOR
+
+- Agregar extensión, observaciones y mapa 3D al registro de honorarios — Jesse Ilescas (`9d53e05`)
+
 ## v1.6.5 — 2026-12-03 · ARREGLO
 
 - Quitar tarjeta de info duplicada al señalar el área en el detalle de solicitud (visor 3D) — Jesse Ilescas (`e7f44c1`)
