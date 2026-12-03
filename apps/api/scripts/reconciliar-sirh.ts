@@ -47,6 +47,7 @@ type Hallazgo = {
   tipo:
     | "IDENTIDAD_CRUZADA" // el nombre en SIAST no es el que SIRH tiene para ese RFC
     | "SIRHID_DISTINTO" // mismo nombre, pero ligado a otro registro de SIRH
+    | "NOMBRE_CORREGIDO" // mismo registro de SIRH, nombre corregido allá (p. ej. apellido)
     | "SIRHID_AJENO" // sin registro activo en SIRH y con sirhId de otra persona
     | "SIN_ACTIVO_EN_SIRH" // informativo: RFC sin registro status 1
     | "RFC_DUPLICADO_EN_SIRH"; // informativo: varios status 1 con el mismo RFC
@@ -185,7 +186,11 @@ async function main() {
     const ligado = emp.sirhId ? porId.get(emp.sirhId) : undefined;
     const base: Hallazgo = {
       rfc: emp.rfc,
-      tipo: mismoNombre ? "SIRHID_DISTINTO" : "IDENTIDAD_CRUZADA",
+      tipo: mismoNombre
+        ? "SIRHID_DISTINTO"
+        : mismoSirhId
+          ? "NOMBRE_CORREGIDO"
+          : "IDENTIDAD_CRUZADA",
       siast,
       sirh: {
         _id: String(e._id),
@@ -201,7 +206,14 @@ async function main() {
     };
 
     const cambios: Record<string, unknown> = { sirhId: datos.sirhId ?? null };
-    if (!mismoNombre) {
+    if (base.tipo === "NOMBRE_CORREGIDO") {
+      // Misma persona, mismo registro: solo se toma el nombre corregido en SIRH
+      Object.assign(cambios, {
+        nombre: datos.nombre,
+        apellidos: datos.apellidos,
+        nombreCompleto: datos.nombreCompleto,
+      });
+    } else if (!mismoNombre) {
       // Datos de identidad que vinieron de la otra persona: se reemplazan por los de SIRH
       Object.assign(cambios, {
         nombre: datos.nombre,
