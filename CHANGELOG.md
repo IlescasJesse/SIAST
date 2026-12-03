@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.8.0 — 2026-12-03 · MENOR
+
+- Ampliar perfil de staff con estadísticas, contacto editable y accesos recientes (PerfilPage) — Jesse Ilescas (`4b56baa`)
+
 ## v1.7.0 — 2026-12-03 · MENOR
 
 - Agregar extensión, observaciones y mapa 3D al registro de honorarios — Jesse Ilescas (`9d53e05`)
