@@ -108,27 +108,10 @@ router.patch(
   ),
   ctrl.cambiarEstado,
 );
+// Comentar: cualquier rol autenticado (staff, empleado y honorarios). El alcance lo
+// valida el servicio: solo se comenta en solicitudes que el usuario puede ver.
 router.post(
   "/:id/comentarios",
-  requireRol(
-    "ADMIN",
-    "MESA_AYUDA",
-    "TECNICO_TI",
-    "TECNICO_REDES",
-    "TECNICO_SISTEMAS",
-    "TECNICO_ELECTRICISTA",
-    "TECNICO_PLOMERO",
-    "TECNICO_MOVILIDAD",
-    "RESPONSABLE_TI",
-    "RESPONSABLE_SISTEMAS",
-    "RESPONSABLE_REDES",
-    "RESPONSABLE_MANTENIMIENTO",
-    "RESPONSABLE_RECURSOS_MATERIALES",
-    "GESTOR_RECURSOS_MATERIALES",
-    "GESTOR_SALAS_JUNTA",
-    "GESTOR_RECURSOS",
-    "GESTOR_INVENTARIO",
-  ),
   subirAdjuntos,
   ctrl.comentar,
 );

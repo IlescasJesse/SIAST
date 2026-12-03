@@ -246,6 +246,7 @@ model Empleado {
   asignacionesRecurso AsignacionRecurso[]
   sesiones            Sesion[]
   logsAcceso          LogAcceso[]
+  comentarios         Comentario[]
 
   @@index([rfc])
   @@index([areaId])
@@ -465,8 +466,11 @@ model Comentario {
   texto     String  @db.Text
   esInterno Boolean @default(false) // true = solo staff, false = visible al empleado
 
-  usuarioId Int
-  usuario   Usuario @relation(fields: [usuarioId], references: [id])
+  // Autor: staff (usuarioId) o empleado/honorarios que se autentica por RFC (empleadoRfc)
+  usuarioId   Int?
+  usuario     Usuario?  @relation(fields: [usuarioId], references: [id])
+  empleadoRfc String?   @db.VarChar(13)
+  empleado    Empleado? @relation(fields: [empleadoRfc], references: [rfc])
 
   adjuntos Adjunto[]
 

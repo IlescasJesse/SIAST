@@ -164,6 +164,12 @@ const ocultarInternos = <T extends ConComentarios>(ticket: T, user: JwtPayload):
   };
 };
 
+// Autor del comentario: staff (usuario) o empleado/honorarios (empleado, por RFC)
+const comentarioAutorInclude = {
+  usuario: { select: { nombre: true, apellidos: true, rol: true } },
+  empleado: { select: { rfc: true, nombreCompleto: true } },
+};
+
 const ticketInclude = {
   area: true,
   empleado: { select: { rfc: true, nombreCompleto: true, areaId: true } },
@@ -173,7 +179,7 @@ const ticketInclude = {
   historial: { orderBy: { createdAt: "asc" as const } },
   comentarios: {
     orderBy: { createdAt: "asc" as const },
-    include: { usuario: { select: { nombre: true, apellidos: true, rol: true } } },
+    include: comentarioAutorInclude,
   },
   // Todos los adjuntos de la solicitud; el frontend los agrupa por comentarioId
   adjuntos: { orderBy: { id: "asc" as const }, select: adjuntoSelect },
@@ -1040,8 +1046,10 @@ export const agregarComentario = async (
       data: {
         ticketId,
         texto,
-        esInterno: body.esInterno === true || body.esInterno === "true",
-        usuarioId: user.id,
+        // Los comentarios internos son solo para staff: un empleado nunca los crea
+        esInterno:
+          user.rol !== "EMPLEADO" && (body.esInterno === true || body.esInterno === "true"),
+        ...(user.rol === "EMPLEADO" ? { empleadoRfc: user.rfc ?? null } : { usuarioId: user.id }),
       },
     });
     if (archivos.length > 0) {
@@ -1052,7 +1060,7 @@ export const agregarComentario = async (
     return tx.comentario.findUniqueOrThrow({
       where: { id: comentario.id },
       include: {
-        usuario: { select: { nombre: true, apellidos: true, rol: true } },
+        ...comentarioAutorInclude,
         adjuntos: { orderBy: { id: "asc" }, select: adjuntoSelect },
       },
     });

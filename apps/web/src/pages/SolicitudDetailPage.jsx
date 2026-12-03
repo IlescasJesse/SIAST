@@ -113,6 +113,12 @@ function getPasosYLabels(categoria) {
   return { pasos: PASOS_TECNOLOGIAS_SERVICIOS, labels: PASO_LABEL_TECNOLOGIAS };
 }
 
+// Autor de un comentario: staff (usuario) o empleado/honorarios (empleado, por RFC)
+function autorComentario(c) {
+  if (c.usuario) return [c.usuario.nombre, c.usuario.apellidos].filter(Boolean).join(" ");
+  return c.empleado?.nombreCompleto ?? c.empleado?.rfc ?? "Usuario";
+}
+
 function getActiveStep(estado, pasos) {
   const idx = pasos.indexOf(estado);
   return idx >= 0 ? idx : 0;
@@ -433,7 +439,8 @@ export const SolicitudDetailPage = () => {
     "GESTOR_RECURSOS_MATERIALES",
     ...ROLES_RESPONSABLE_O_STAFF,
   ].includes(user?.rol);
-  const canComentar = canActuar || user?.rol === "MESA_AYUDA";
+  // Cualquier usuario que puede ver la solicitud la comenta (staff, solicitante, honorarios)
+  const canComentar = !!user;
   const puedeAsignarPaso = ROLES_RESPONSABLE_O_STAFF.includes(user?.rol);
   const puedeTriage = ROLES_RESPONSABLE_O_STAFF.includes(user?.rol);
   const pendienteAceptacion =
@@ -995,14 +1002,28 @@ export const SolicitudDetailPage = () => {
               <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, mb: 2 }}>
                 {(solicitud.comentarios ?? []).map((c) => (
                   <Box key={c.id} sx={{ display: "flex", gap: 1.5 }}>
-                    <Avatar sx={{ width: 28, height: 28, fontSize: 13, bgcolor: "primary.dark" }}>
-                      {(c.usuario?.nombre?.[0] ?? "U").toUpperCase()}
+                    <Avatar
+                      sx={{
+                        width: 28,
+                        height: 28,
+                        fontSize: 13,
+                        bgcolor: c.empleado ? "secondary.main" : "primary.dark",
+                      }}
+                    >
+                      {(autorComentario(c)[0] ?? "U").toUpperCase()}
                     </Avatar>
                     <Box sx={{ flex: 1 }}>
                       <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
                         <Typography variant="caption" fontWeight={600}>
-                          {c.usuario?.nombre}
+                          {autorComentario(c)}
                         </Typography>
+                        {c.empleado && (
+                          <Chip
+                            label="Solicitante"
+                            size="small"
+                            sx={{ height: 14, fontSize: 10 }}
+                          />
+                        )}
                         {c.esInterno && (
                           <Chip label="Interno" size="small" sx={{ height: 14, fontSize: 10 }} />
                         )}
