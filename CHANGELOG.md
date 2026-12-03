@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.6.3 — 2026-12-03 · ARREGLO
+
+- Distinguir nombre corregido en SIRH de identidad cruzada en el script de reconciliación — Jesse Ilescas (`2107468`)
+
 ## v1.6.2 — 2026-12-03 · ARREGLO
 
 - Revisar teléfono ajeno en todos los casos del script de reconciliación SIRH — Jesse Ilescas (`fc1194e`)
