@@ -599,6 +599,51 @@ export async function fetchAllEmployees(): Promise<SirhEmpleado[]> {
 // Sincronización completa — llamada al arrancar la API
 // ============================================================
 
+// Candados para no desactivar en masa por una respuesta incompleta de SIRH: se omite
+// la desactivación si SIRH trae muchos menos activos que los que hay en SIAST o si
+// saldría una proporción anormal de empleados.
+const MIN_PROPORCION_ACTIVOS_SIRH = 0.9;
+const MAX_PROPORCION_A_DESACTIVAR = 0.05;
+
+async function desactivarAusentesDeSirh(rfcsActivos: Set<string>): Promise<number> {
+  try {
+    const where = {
+      activo: true,
+      sincronizadoSIRH: true,
+      esHonorarios: false,
+      rfc: { notIn: [...rfcsActivos] },
+    };
+    const activosSiast = await prisma.empleado.count({
+      where: { activo: true, sincronizadoSIRH: true, esHonorarios: false },
+    });
+    if (rfcsActivos.size < activosSiast * MIN_PROPORCION_ACTIVOS_SIRH) {
+      console.warn(
+        `[SIRH] Desactivación omitida: SIRH trae ${rfcsActivos.size} activos y SIAST tiene ${activosSiast} (respuesta posiblemente incompleta)`,
+      );
+      return 0;
+    }
+    const ausentes = await prisma.empleado.findMany({ where, select: { rfc: true } });
+    if (ausentes.length > activosSiast * MAX_PROPORCION_A_DESACTIVAR) {
+      console.warn(
+        `[SIRH] Desactivación omitida: saldrían ${ausentes.length} de ${activosSiast} empleados (más del ${MAX_PROPORCION_A_DESACTIVAR * 100}%) — revisar SIRH`,
+      );
+      return 0;
+    }
+    if (ausentes.length === 0) return 0;
+    const r = await prisma.empleado.updateMany({
+      where: { ...where, rfc: { in: ausentes.map((a) => a.rfc) } },
+      data: { activo: false },
+    });
+    console.log(
+      `[SIRH] Desactivados (ya no activos en PLANTILLA): ${r.count} — ${ausentes.map((a) => a.rfc).join(", ")}`,
+    );
+    return r.count;
+  } catch (err) {
+    console.error("[SIRH] Error al desactivar empleados ausentes de SIRH:", err);
+    return 0;
+  }
+}
+
 export async function syncEmpleados(): Promise<void> {
   if (!SIRH_ENABLED) return;
   if (syncStatus.enProgreso) {
@@ -671,36 +716,13 @@ export async function syncEmpleados(): Promise<void> {
     }
   }
 
-  // Baja (2) / propuesta (3): si ya existían en SIAST se desactivan (no pueden entrar
-  // por RFC). Solo se toca a quien SIRH reporta explícitamente con otro status — los
-  // invitados por honorarios no vienen en SIRH y no se ven afectados. Si el mismo RFC
-  // tiene también un registro activo (reingreso), se respeta el activo.
+  // Quien ya no está con status 1 en PLANTILLA se desactiva en SIAST (no puede entrar
+  // por RFC): baja (2), propuesta (3) o, el caso común, su plaza quedó VACANTE o la
+  // ocupa otra persona y su RFC simplemente ya no aparece. Solo empleados que vinieron
+  // de SIRH (sincronizadoSIRH); el personal por honorarios no se toca. Reingreso:
+  // si el RFC vuelve con status 1, el upsert de arriba lo reactiva.
   const rfcsActivos = new Set(validos.map((e) => e.RFC!.toUpperCase().trim()));
-  const noActivos = todos.filter(
-    (e) =>
-      e.status !== SIRH_STATUS_ACTIVO &&
-      e.status != null &&
-      !(e.RFC && rfcsActivos.has(e.RFC.toUpperCase().trim())),
-  );
-  let desactivados = 0;
-  if (noActivos.length > 0) {
-    // Solo por RFC: con sirhId cruzados se desactivaba a la persona equivocada.
-    const rfcs = noActivos.filter((e) => e.RFC).map((e) => e.RFC!.toUpperCase().trim());
-    try {
-      const r = await prisma.empleado.updateMany({
-        where: {
-          activo: true,
-          rfc: { in: rfcs },
-          NOT: { rfc: { in: [...rfcsActivos] } },
-        },
-        data: { activo: false },
-      });
-      desactivados = r.count;
-    } catch (err) {
-      console.error("[SIRH] Error al desactivar empleados con baja/propuesta:", err);
-    }
-  }
-  console.log(`[SIRH] Desactivados (status 2 baja / 3 propuesta): ${desactivados}`);
+  const desactivados = await desactivarAusentesDeSirh(rfcsActivos);
 
   syncStatus.ultimaSync = new Date();
   syncStatus.enProgreso = false;
