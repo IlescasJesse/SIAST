@@ -217,6 +217,8 @@ model Empleado {
   // (máx. 2 tickets activos). La sync SIRH nunca lo toca (no tiene sirhId).
   // Feedback staff P4-12.
   esHonorarios          Boolean @default(false)
+  // Notas libres de quien registra al honorario (ADMIN/Mesa de Ayuda).
+  observaciones         String? @db.VarChar(500)
 
   // Datos extendidos del SIRH
   sirhId         String?      @unique @db.VarChar(24) // _id de MongoDB en SIRH

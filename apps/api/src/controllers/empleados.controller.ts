@@ -58,6 +58,8 @@ export const listarHonorarios = async (_req: Request, res: Response, next: NextF
         telefono: e.telefono,
         correoInstitucional: e.correoInstitucional,
         emailPersonal: e.emailPersonal,
+        extension: e.extension,
+        observaciones: e.observaciones,
         area: e.area.label,
         areaId: e.areaId,
         activo: e.activo,
@@ -71,7 +73,17 @@ export const listarHonorarios = async (_req: Request, res: Response, next: NextF
 
 export const crearHonorarios = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { rfc, nombre, apellidos, telefono, emailPersonal, areaId, puesto } = req.body as {
+    const {
+      rfc,
+      nombre,
+      apellidos,
+      telefono,
+      emailPersonal,
+      areaId,
+      puesto,
+      extension,
+      observaciones,
+    } = req.body as {
       rfc?: string;
       nombre?: string;
       apellidos?: string;
@@ -79,6 +91,8 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
       emailPersonal?: string;
       areaId?: string;
       puesto?: string;
+      extension?: string;
+      observaciones?: string;
     };
 
     const rfcUp = rfc?.trim().toUpperCase() ?? "";
@@ -109,6 +123,16 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
       res.status(400).json({ error: "Selecciona una ubicación (área)" });
       return;
     }
+    const ext = extension?.trim() || null;
+    if (ext && !/^\d{1,10}$/.test(ext)) {
+      res.status(400).json({ error: "La extensión debe tener solo dígitos (máx. 10)" });
+      return;
+    }
+    const obs = observaciones?.trim() || null;
+    if (obs && obs.length > 500) {
+      res.status(400).json({ error: "Las observaciones no pueden pasar de 500 caracteres" });
+      return;
+    }
 
     const yaExiste = await prisma.empleado.findUnique({ where: { rfc: rfcUp } });
     if (yaExiste) {
@@ -133,6 +157,8 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
         telefono: tel,
         emailPersonal: email,
         puesto: puesto?.trim() || "Honorarios",
+        extension: ext,
+        observaciones: obs,
         areaId: area.id,
         piso: area.piso,
         esHonorarios: true,
@@ -149,6 +175,8 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
       nombreCompleto: empleado.nombreCompleto,
       telefono: empleado.telefono,
       emailPersonal: empleado.emailPersonal,
+      extension: empleado.extension,
+      observaciones: empleado.observaciones,
       area: empleado.area.label,
       areaId: empleado.areaId,
       activo: empleado.activo,

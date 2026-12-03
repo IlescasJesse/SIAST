@@ -17,7 +17,9 @@ import {
   CircularProgress,
   Divider,
   Stack,
+  Grid,
 } from "@mui/material";
+import { BuildingViewer } from "../components/Building3D/BuildingViewer.jsx";
 import { getAreas } from "../api/catalogos.js";
 import { getHonorarios, createHonorarios } from "../api/empleados.js";
 import { avisar } from "../store/dialogs.js";
@@ -32,6 +34,8 @@ const FORM_VACIO = {
   apellidos: "",
   telefono: "",
   emailPersonal: "",
+  extension: "",
+  observaciones: "",
   areaId: null,
 };
 
@@ -88,6 +92,8 @@ export const HonorariosPage = () => {
         apellidos: form.apellidos.trim(),
         telefono: form.telefono.trim() || undefined,
         emailPersonal: form.emailPersonal.trim() || undefined,
+        extension: form.extension.trim() || undefined,
+        observaciones: form.observaciones.trim() || undefined,
         areaId: form.areaId,
       });
       avisar({
@@ -122,71 +128,116 @@ export const HonorariosPage = () => {
           <Typography variant="subtitle1" fontWeight={600} gutterBottom>
             Registrar nuevo
           </Typography>
-          <Box component="form" onSubmit={handleGuardar}>
-            <Stack spacing={2} sx={{ mt: 1 }}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <TextField
-                  label="RFC"
-                  value={form.rfc}
-                  onChange={(e) => set("rfc", e.target.value.toUpperCase())}
-                  error={Boolean(form.rfc.trim()) && !RFC_REGEX.test(rfcUp)}
-                  helperText={
-                    Boolean(form.rfc.trim()) && !RFC_REGEX.test(rfcUp) ? "RFC inválido" : " "
-                  }
-                  fullWidth
-                />
-                <Autocomplete
-                  options={areas}
-                  value={areaSel}
-                  onChange={(_e, v) => set("areaId", v?.id ?? null)}
-                  getOptionLabel={(a) => a.label ?? ""}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ width: "100%" }}
-                  renderInput={(params) => (
-                    <TextField {...params} label="Ubicación en el edificio" helperText=" " />
-                  )}
-                />
-              </Stack>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <TextField
-                  label="Nombre(s)"
-                  value={form.nombre}
-                  onChange={(e) => set("nombre", e.target.value)}
-                  fullWidth
-                />
-                <TextField
-                  label="Apellidos"
-                  value={form.apellidos}
-                  onChange={(e) => set("apellidos", e.target.value)}
-                  fullWidth
-                />
-              </Stack>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <TextField
-                  label="Teléfono (WhatsApp)"
-                  value={form.telefono}
-                  onChange={(e) => set("telefono", e.target.value.replace(/\D/g, "").slice(0, 10))}
-                  error={!telOk}
-                  helperText={!telOk ? "10 dígitos" : "Para el código de acceso"}
-                  fullWidth
-                />
-                <TextField
-                  label="Correo (alterno)"
-                  type="email"
-                  value={form.emailPersonal}
-                  onChange={(e) => set("emailPersonal", e.target.value)}
-                  error={!emailOk}
-                  helperText={!emailOk ? "Correo inválido" : "Requerido si no hay teléfono"}
-                  fullWidth
-                />
-              </Stack>
-              <Box>
-                <Button type="submit" variant="contained" disabled={!puedeGuardar || saving}>
-                  {saving ? <CircularProgress size={20} color="inherit" /> : "Registrar honorario"}
-                </Button>
+          <Grid container spacing={2} alignItems="stretch">
+            <Grid item xs={12} md={7}>
+              <Box component="form" onSubmit={handleGuardar}>
+                <Stack spacing={2} sx={{ mt: 1 }}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                    <TextField
+                      label="RFC"
+                      value={form.rfc}
+                      onChange={(e) => set("rfc", e.target.value.toUpperCase())}
+                      error={Boolean(form.rfc.trim()) && !RFC_REGEX.test(rfcUp)}
+                      helperText={
+                        Boolean(form.rfc.trim()) && !RFC_REGEX.test(rfcUp) ? "RFC inválido" : " "
+                      }
+                      fullWidth
+                    />
+                    <Autocomplete
+                      options={areas}
+                      value={areaSel}
+                      onChange={(_e, v) => set("areaId", v?.id ?? null)}
+                      getOptionLabel={(a) => a.label ?? ""}
+                      isOptionEqualToValue={(a, b) => a.id === b.id}
+                      sx={{ width: "100%" }}
+                      renderInput={(params) => (
+                        <TextField {...params} label="Ubicación en el edificio" helperText=" " />
+                      )}
+                    />
+                  </Stack>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                    <TextField
+                      label="Nombre(s)"
+                      value={form.nombre}
+                      onChange={(e) => set("nombre", e.target.value)}
+                      fullWidth
+                    />
+                    <TextField
+                      label="Apellidos"
+                      value={form.apellidos}
+                      onChange={(e) => set("apellidos", e.target.value)}
+                      fullWidth
+                    />
+                  </Stack>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                    <TextField
+                      label="Teléfono (WhatsApp)"
+                      value={form.telefono}
+                      onChange={(e) =>
+                        set("telefono", e.target.value.replace(/\D/g, "").slice(0, 10))
+                      }
+                      error={!telOk}
+                      helperText={!telOk ? "10 dígitos" : "Para el código de acceso"}
+                      fullWidth
+                    />
+                    <TextField
+                      label="Correo (alterno)"
+                      type="email"
+                      value={form.emailPersonal}
+                      onChange={(e) => set("emailPersonal", e.target.value)}
+                      error={!emailOk}
+                      helperText={!emailOk ? "Correo inválido" : "Requerido si no hay teléfono"}
+                      fullWidth
+                    />
+                  </Stack>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                    <TextField
+                      label="Extensión"
+                      value={form.extension}
+                      onChange={(e) =>
+                        set("extension", e.target.value.replace(/\D/g, "").slice(0, 10))
+                      }
+                      helperText="Opcional"
+                      sx={{ width: { xs: "100%", sm: 200 }, flexShrink: 0 }}
+                    />
+                    <TextField
+                      label="Observaciones"
+                      value={form.observaciones}
+                      onChange={(e) => set("observaciones", e.target.value.slice(0, 500))}
+                      helperText={`Opcional · ${form.observaciones.length}/500`}
+                      multiline
+                      minRows={1}
+                      maxRows={4}
+                      fullWidth
+                    />
+                  </Stack>
+                  <Box>
+                    <Button type="submit" variant="contained" disabled={!puedeGuardar || saving}>
+                      {saving ? (
+                        <CircularProgress size={20} color="inherit" />
+                      ) : (
+                        "Registrar honorario"
+                      )}
+                    </Button>
+                  </Box>
+                </Stack>
               </Box>
-            </Stack>
-          </Box>
+            </Grid>
+
+            {/* Visor 3D: enfoca el área elegida; un clic en el mapa también la selecciona */}
+            <Grid item xs={12} md={5}>
+              <Box sx={{ height: { xs: 320, md: "100%" }, minHeight: { md: 420 } }}>
+                <BuildingViewer
+                  focusAreaId={form.areaId ?? undefined}
+                  raiseArea
+                  onRoomClick={(p) => {
+                    if (areas.some((a) => a.id === p?.roomId)) set("areaId", p.roomId);
+                  }}
+                  sx={{ height: "100%", borderRadius: 1 }}
+                />
+              </Box>
+            </Grid>
+          </Grid>
         </CardContent>
       </Card>
 
@@ -213,6 +264,7 @@ export const HonorariosPage = () => {
                     <TableCell>RFC</TableCell>
                     <TableCell>Contacto</TableCell>
                     <TableCell>Ubicación</TableCell>
+                    <TableCell>Observaciones</TableCell>
                     <TableCell>Estado</TableCell>
                   </TableRow>
                 </TableHead>
@@ -223,8 +275,16 @@ export const HonorariosPage = () => {
                       <TableCell>{h.rfc}</TableCell>
                       <TableCell>
                         {h.telefono || h.emailPersonal || h.correoInstitucional || "—"}
+                        {h.extension && (
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            Ext. {h.extension}
+                          </Typography>
+                        )}
                       </TableCell>
                       <TableCell>{h.area}</TableCell>
+                      <TableCell sx={{ maxWidth: 260, whiteSpace: "pre-wrap" }}>
+                        {h.observaciones || "—"}
+                      </TableCell>
                       <TableCell>
                         <Chip
                           size="small"
