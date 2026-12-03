@@ -24,3 +24,6 @@ apps/api/uploads/
 
 # Aviso activo del sistema (AVISO_FILE del API)
 apps/api/data/
+
+# Reportes de scripts/reconciliar-sirh.ts (datos personales)
+reconciliar-sirh-*.json

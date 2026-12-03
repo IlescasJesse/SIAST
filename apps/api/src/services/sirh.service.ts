@@ -422,12 +422,12 @@ const DEPT_TO_AREA: Record<string, AreaMapping> = {
 // Helpers internos
 // ============================================================
 
-function mapearArea(departamento: string | undefined): AreaMapping {
+export function mapearArea(departamento: string | undefined): AreaMapping {
   if (!departamento) return FALLBACK;
   return DEPT_TO_AREA[departamento] ?? FALLBACK;
 }
 
-function buildEmpleadoData(emp: SirhEmpleado) {
+export function buildEmpleadoData(emp: SirhEmpleado) {
   const rfc = (emp.RFC ?? "").toUpperCase().trim();
   const nombre = (emp.NOMBRES ?? "").trim();
   const apePat = (emp.APE_PAT ?? "").trim();
@@ -506,7 +506,7 @@ export function elegirEmpleadoSirh(
   return null;
 }
 
-async function resolveAreaId(areaId: string): Promise<AreaMapping> {
+export async function resolveAreaId(areaId: string): Promise<AreaMapping> {
   const exists = await prisma.areaEdificio.findFirst({ where: { id: areaId, activo: true } });
   if (exists) return { areaId, piso: exists.piso };
   // Área no existe todavía — degradar a fallback
@@ -531,34 +531,54 @@ function buildUpdateData(safeData: ReturnType<typeof buildEmpleadoData>, incluir
   return update;
 }
 
+// El RFC es la identidad del empleado en SIAST (con él entra y a él están ligadas sus
+// solicitudes, sesiones y notificaciones), así que el emparejamiento con SIRH es por
+// RFC. `sirhId` solo se usa como enlace, y si apunta a otra persona NO se escribe nada:
+// antes el sync emparejaba por sirhId y, con enlaces cruzados, dejaba a un empleado con
+// el nombre/teléfono de otro (nombres "invertidos" entre dos RFC). Esos casos se
+// corrigen con `scripts/reconciliar-sirh.ts`.
 async function upsertEmpleado(
   data: ReturnType<typeof buildEmpleadoData>,
-): Promise<"created" | "updated"> {
-  // Verificar que el areaId mapeado existe; si no, degradar a fallback
-  // (solo relevante para el alta inicial — un empleado existente no se toca).
-  const resolved = await resolveAreaId(data.areaId);
-  const safeData = { ...data, areaId: resolved.areaId, piso: resolved.piso };
+): Promise<"created" | "updated" | "conflicto"> {
+  const porRfc = await prisma.empleado.findUnique({ where: { rfc: data.rfc } });
 
-  const porSirhId = safeData.sirhId
-    ? await prisma.empleado.findUnique({ where: { sirhId: safeData.sirhId } })
-    : null;
-  if (porSirhId) {
-    await prisma.empleado.update({
-      where: { id: porSirhId.id },
-      data: buildUpdateData(safeData, false),
-    });
-    return "updated";
-  }
-  const porRfc = await prisma.empleado.findUnique({ where: { rfc: safeData.rfc } });
   if (porRfc) {
+    // ¿El sirhId de SIRH ya lo tiene OTRA fila? Entonces hay identidad cruzada: no tocar.
+    const duenoSirhId =
+      data.sirhId && data.sirhId !== porRfc.sirhId
+        ? await prisma.empleado.findUnique({ where: { sirhId: data.sirhId } })
+        : null;
+    if (duenoSirhId) {
+      console.warn(
+        `[SIRH] Identidad cruzada: sirhId=${data.sirhId} (RFC ${data.rfc} en SIRH) está ligado en SIAST al RFC ${duenoSirhId.rfc} — sin cambios, correr reconciliar-sirh`,
+      );
+      return "conflicto";
+    }
+    // Mismo RFC: es la misma persona. Se (re)enlaza sirhId (p. ej. reingreso con
+    // registro nuevo en SIRH) y se actualiza el teléfono.
     await prisma.empleado.update({
       where: { id: porRfc.id },
-      data: buildUpdateData(safeData, true),
+      data: buildUpdateData(data, data.sirhId !== porRfc.sirhId),
     });
     return "updated";
   }
+
+  // RFC nuevo en SIAST, pero su sirhId ya lo tiene otra fila con otro RFC (RFC
+  // corregido en SIRH o enlace cruzado): no crear duplicado ni pisar al otro.
+  if (data.sirhId) {
+    const porSirhId = await prisma.empleado.findUnique({ where: { sirhId: data.sirhId } });
+    if (porSirhId) {
+      console.warn(
+        `[SIRH] RFC ${data.rfc} no existe en SIAST pero su sirhId=${data.sirhId} está ligado al RFC ${porSirhId.rfc} — sin cambios, correr reconciliar-sirh`,
+      );
+      return "conflicto";
+    }
+  }
+
+  // Alta nueva: verificar que el areaId mapeado existe; si no, degradar a fallback
+  const resolved = await resolveAreaId(data.areaId);
   await prisma.empleado.create({
-    data: { ...safeData, sincronizadoSIRH: true, activo: true },
+    data: { ...data, areaId: resolved.areaId, piso: resolved.piso, sincronizadoSIRH: true, activo: true },
   });
   return "created";
 }
@@ -624,7 +644,16 @@ export async function syncEmpleados(): Promise<void> {
       const r = resultados[j];
       if (r.status === "fulfilled") {
         if (r.value === "created") creados++;
-        else actualizados++;
+        else if (r.value === "updated") actualizados++;
+        else {
+          errores++;
+          if (detalleErrores.length < MAX_DETALLE_ERRORES) {
+            detalleErrores.push({
+              rfc: lote[j].RFC ?? "?",
+              mensaje: "Identidad cruzada con otro empleado (sirhId) — revisar con reconciliar-sirh",
+            });
+          }
+        }
       } else {
         errores++;
         // Los errores de Prisma vienen en un bloque multilínea con el código fuente
@@ -655,13 +684,13 @@ export async function syncEmpleados(): Promise<void> {
   );
   let desactivados = 0;
   if (noActivos.length > 0) {
+    // Solo por RFC: con sirhId cruzados se desactivaba a la persona equivocada.
     const rfcs = noActivos.filter((e) => e.RFC).map((e) => e.RFC!.toUpperCase().trim());
-    const sirhIds = noActivos.map((e) => String(e._id));
     try {
       const r = await prisma.empleado.updateMany({
         where: {
           activo: true,
-          OR: [{ rfc: { in: rfcs } }, { sirhId: { in: sirhIds } }],
+          rfc: { in: rfcs },
           NOT: { rfc: { in: [...rfcsActivos] } },
         },
         data: { activo: false },
@@ -749,6 +778,7 @@ export async function fetchEmpleadoByRfc(rfc: string): Promise<boolean> {
 
   try {
     const result = await upsertEmpleado(buildEmpleadoData(emp));
+    if (result === "conflicto") return false;
     console.log(
       `[SIRH] RFC ${rfcUp} ${result === "created" ? "importado desde SIRH" : "actualizado desde SIRH"}`,
     );
