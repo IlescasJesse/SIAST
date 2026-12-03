@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.6.4 — 2026-12-03 · ARREGLO
+
+- Desactivar en el sync a empleados que ya no están activos en la plantilla de SIRH — Jesse Ilescas (`d027f85`)
+
 ## v1.6.3 — 2026-12-03 · ARREGLO
 
 - Distinguir nombre corregido en SIRH de identidad cruzada en el script de reconciliación — Jesse Ilescas (`2107468`)
