@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.12.0 — 2026-12-07 · MENOR
+
+- Agregar buscador y edición de registros en la tabla de honorarios (HonorariosPage) — Jesse Ilescas (`9c40977`)
+
 ## v1.11.1 — 2026-12-07 · ARREGLO
 
 - Mostrar columna de correo en la tabla de honorarios y quitar campo extra de correo institucional (HonorariosPage) — Jesse Ilescas (`00be46f`)
