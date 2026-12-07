@@ -137,10 +137,12 @@ export const HonorariosPage = () => {
     });
   };
   const setE = (k, v) => setEdit((f) => ({ ...f, [k]: v }));
+  const editRfcOk = !edit || RFC_REGEX.test(edit.rfc.trim().toUpperCase());
   const editTelOk = !edit?.telefono.trim() || /^\d{10}$/.test(edit.telefono.trim());
   const editEmailOk = !edit?.emailPersonal.trim() || EMAIL_REGEX.test(edit.emailPersonal.trim());
   const puedeGuardarEdicion =
     edit &&
+    editRfcOk &&
     edit.nombre.trim() &&
     edit.apellidos.trim() &&
     edit.areaId &&
@@ -153,6 +155,7 @@ export const HonorariosPage = () => {
     setSaving(true);
     try {
       const actualizado = await updateHonorarios(edit.id, {
+        rfc: edit.rfc.trim().toUpperCase(),
         nombre: edit.nombre.trim(),
         apellidos: edit.apellidos.trim(),
         telefono: edit.telefono.trim() || null,
@@ -453,7 +456,17 @@ export const HonorariosPage = () => {
         {edit && (
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
-              <TextField label="RFC" value={edit.rfc} disabled helperText="No se puede cambiar" />
+              <TextField
+                label="RFC"
+                value={edit.rfc}
+                onChange={(e) => setE("rfc", e.target.value.toUpperCase().slice(0, 13))}
+                error={!editRfcOk}
+                helperText={
+                  !editRfcOk
+                    ? "RFC inválido"
+                    : "Corrígelo solo si se capturó mal; no se puede si ya tiene solicitudes"
+                }
+              />
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <TextField
                   label="Nombre(s)"

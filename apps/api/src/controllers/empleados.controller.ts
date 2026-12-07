@@ -189,9 +189,9 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
   }
 };
 
-// Edición de un honorario (ADMIN / Mesa de Ayuda). El RFC no se edita: es su
-// identidad para iniciar sesión. Solo aplica a registros esHonorarios (los del SIRH
-// los mantiene la sincronización).
+// Edición de un honorario (ADMIN / Mesa de Ayuda). Solo aplica a registros
+// esHonorarios (los del SIRH los mantiene la sincronización). El RFC (su acceso) se
+// puede corregir solo mientras no tenga solicitudes: para errores de captura.
 export const actualizarHonorarios = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number(req.params.id);
@@ -205,6 +205,7 @@ export const actualizarHonorarios = async (req: Request, res: Response, next: Ne
       return;
     }
     const b = req.body as {
+      rfc?: string;
       nombre?: string;
       apellidos?: string;
       telefono?: string | null;
@@ -249,6 +250,28 @@ export const actualizarHonorarios = async (req: Request, res: Response, next: Ne
       res.status(400).json({ error: "Las observaciones no pueden pasar de 500 caracteres" });
       return;
     }
+    // Corrección de RFC
+    const rfcNuevo = b.rfc?.trim().toUpperCase() || actual.rfc;
+    const cambiaRfc = rfcNuevo !== actual.rfc;
+    if (cambiaRfc) {
+      if (!RFC_REGEX.test(rfcNuevo)) {
+        res.status(400).json({ error: "Formato de RFC inválido" });
+        return;
+      }
+      const solicitudes = await prisma.ticket.count({ where: { empleadoRfc: actual.rfc } });
+      if (solicitudes > 0) {
+        res.status(409).json({
+          error: "No se puede cambiar el RFC: ya tiene solicitudes registradas",
+        });
+        return;
+      }
+      const ocupado = await prisma.empleado.findUnique({ where: { rfc: rfcNuevo } });
+      if (ocupado) {
+        res.status(409).json({ error: "Ya existe un empleado con ese RFC" });
+        return;
+      }
+    }
+
     let areaId = actual.areaId;
     let piso = actual.piso;
     if (b.areaId && b.areaId !== actual.areaId) {
@@ -261,21 +284,35 @@ export const actualizarHonorarios = async (req: Request, res: Response, next: Ne
       piso = area.piso;
     }
 
-    const e = await prisma.empleado.update({
-      where: { id },
-      data: {
-        nombre: nom,
-        apellidos: ape,
-        nombreCompleto: `${nom} ${ape}`,
-        telefono: tel,
-        emailPersonal: email,
-        extension: ext,
-        observaciones: obs,
-        areaId,
-        piso,
-        ...(typeof b.activo === "boolean" ? { activo: b.activo } : {}),
-      },
-      include: { area: true },
+    const e = await prisma.$transaction(async (tx) => {
+      const upd = await tx.empleado.update({
+        where: { id },
+        data: {
+          rfc: rfcNuevo,
+          nombre: nom,
+          apellidos: ape,
+          nombreCompleto: `${nom} ${ape}`,
+          telefono: tel,
+          emailPersonal: email,
+          extension: ext,
+          observaciones: obs,
+          areaId,
+          piso,
+          ...(typeof b.activo === "boolean" ? { activo: b.activo } : {}),
+        },
+        include: { area: true },
+      });
+      if (cambiaRfc) {
+        // Las tablas con llave foránea se actualizan solas (ON UPDATE CASCADE); estas
+        // guardan el RFC sin llave. Las sesiones abiertas llevan el RFC viejo en el
+        // token: se cierran para que vuelva a entrar con el correcto.
+        const de = { empleadoRfc: actual.rfc };
+        await tx.historialTicket.updateMany({ where: de, data: { empleadoRfc: rfcNuevo } });
+        await tx.adjunto.updateMany({ where: de, data: { empleadoRfc: rfcNuevo } });
+        await tx.otpToken.deleteMany({ where: { rfc: actual.rfc } });
+        await tx.sesion.updateMany({ where: { empleadoRfc: rfcNuevo }, data: { activa: false } });
+      }
+      return upd;
     });
 
     res.json({
