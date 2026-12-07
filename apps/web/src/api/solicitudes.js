@@ -60,3 +60,10 @@ export const getProcesosActivos = () =>
 /** Datos del solicitante (extensión registrada) para Mesa/Admin. */
 export const getSolicitante = (rfc) =>
   api.get(`/api/solicitudes/solicitante/${encodeURIComponent(rfc)}`).then((r) => r.data);
+/** Observadores (solo Admin / Mesa de Ayuda). Devuelven la lista actualizada. */
+export const agregarObservador = (id, rfc) =>
+  api.post(`/api/solicitudes/${id}/observadores`, { rfc }).then((r) => r.data?.data ?? []);
+export const quitarObservador = (id, rfc) =>
+  api
+    .delete(`/api/solicitudes/${id}/observadores/${encodeURIComponent(rfc)}`)
+    .then((r) => r.data?.data ?? []);

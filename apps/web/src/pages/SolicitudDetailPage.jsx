@@ -26,8 +26,19 @@ import {
   StepLabel,
   FormControlLabel,
   Checkbox,
+  IconButton,
+  Menu,
+  ListItemIcon,
+  ListItemText,
+  Tooltip,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import ReplayIcon from "@mui/icons-material/Replay";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import {
   getSolicitud,
   getSolicitudPorFolio,
@@ -43,6 +54,8 @@ import {
   cambiarProcesoSolicitud,
   reabrirSolicitud,
   getProcesosActivos,
+  agregarObservador,
+  quitarObservador,
 } from "../api/solicitudes.js";
 import { getTecnicos, getDisponibilidadTecnico } from "../api/catalogos.js";
 import { StatusChip } from "../components/common/StatusChip.jsx";
@@ -269,6 +282,11 @@ export const SolicitudDetailPage = () => {
   const [procesos, setProcesos] = useState([]);
   const [procesoSub, setProcesoSub] = useState("");
   const [procesoTipo, setProcesoTipo] = useState("");
+  // Menú contextual de acciones (cambiar proceso, reasignar, observadores, reabrir)
+  const [menuAcciones, setMenuAcciones] = useState(null);
+  // Observadores: empleados que siguen la solicitud (los manejan Admin / Mesa)
+  const [dialogObservadores, setDialogObservadores] = useState(false);
+  const [rfcObservador, setRfcObservador] = useState("");
   // Reabrir solicitud resuelta por error (solo Admin)
   const [dialogReabrir, setDialogReabrir] = useState(false);
   const [motivoReabrir, setMotivoReabrir] = useState("");
@@ -407,6 +425,39 @@ export const SolicitudDetailPage = () => {
     } catch (err) {
       avisar({
         mensaje: err.response?.data?.error ?? "No se pudo cambiar el proceso",
+        severidad: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAgregarObservador = async () => {
+    const rfc = rfcObservador.trim().toUpperCase();
+    if (!rfc) return;
+    setSaving(true);
+    try {
+      const observadores = await agregarObservador(id, rfc);
+      setSolicitud((s) => ({ ...s, observadores }));
+      setRfcObservador("");
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudo agregar al observador",
+        severidad: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleQuitarObservador = async (rfc) => {
+    setSaving(true);
+    try {
+      const observadores = await quitarObservador(id, rfc);
+      setSolicitud((s) => ({ ...s, observadores }));
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudo quitar al observador",
         severidad: "error",
       });
     } finally {
@@ -563,6 +614,40 @@ export const SolicitudDetailPage = () => {
       )
     : [];
   const tieneTecnico = Boolean(solicitud.tecnico);
+  // Empleado que ve una solicitud ajena porque lo agregaron como observador
+  const esObservador =
+    user?.rol === "EMPLEADO" && Boolean(user?.rfc) && solicitud.empleadoRfc !== user.rfc;
+  const manejaObservadores = ["ADMIN", "MESA_AYUDA"].includes(user?.rol);
+  const accionesMenu = [
+    puedeTriage &&
+      !solicitudCerrada && {
+        key: "proceso",
+        label: "Cambiar proceso",
+        icon: <AccountTreeOutlinedIcon fontSize="small" />,
+        onClick: abrirDialogProceso,
+      },
+    puedeTriage &&
+      !solicitudCerrada && {
+        key: "area",
+        label: "Reasignar a otra área",
+        icon: <SwapHorizIcon fontSize="small" />,
+        onClick: () => setDialogReasignar(true),
+      },
+    manejaObservadores && {
+      key: "observadores",
+      label: "Observadores",
+      icon: <VisibilityOutlinedIcon fontSize="small" />,
+      onClick: () => setDialogObservadores(true),
+    },
+    user?.rol === "ADMIN" &&
+      solicitud.estado === "RESUELTO" && {
+        key: "reabrir",
+        label: "Reabrir solicitud",
+        icon: <ReplayIcon fontSize="small" />,
+        onClick: () => setDialogReabrir(true),
+      },
+  ].filter(Boolean);
+
   // Opciones de tipo para la subcategoría elegida en "Cambiar proceso" ("" = General / Otro)
   const opcionesTipo = procesoSub
     ? [
@@ -619,7 +704,15 @@ export const SolicitudDetailPage = () => {
                     {solicitud.asunto}
                   </Typography>
                 </Box>
-                <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <Box
+                  sx={{
+                    display: "flex",
+                    gap: 1,
+                    flexWrap: "wrap",
+                    justifyContent: "flex-end",
+                    alignItems: "center",
+                  }}
+                >
                   <StatusChip estado={solicitud.estado} />
                   {puedeTriage ? (
                     <FormControl size="small" variant="standard" sx={{ minWidth: 0 }}>
@@ -644,6 +737,40 @@ export const SolicitudDetailPage = () => {
                     </FormControl>
                   ) : (
                     <PriorityChip prioridad={solicitud.prioridad} />
+                  )}
+                  {accionesMenu.length > 0 && (
+                    <>
+                      <Tooltip title="Más acciones">
+                        <IconButton
+                          size="small"
+                          onClick={(e) => setMenuAcciones(e.currentTarget)}
+                          aria-label="Más acciones"
+                        >
+                          <MoreVertIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Menu
+                        anchorEl={menuAcciones}
+                        open={Boolean(menuAcciones)}
+                        onClose={() => setMenuAcciones(null)}
+                        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                        transformOrigin={{ vertical: "top", horizontal: "right" }}
+                      >
+                        {accionesMenu.map((a) => (
+                          <MenuItem
+                            key={a.key}
+                            dense
+                            onClick={() => {
+                              setMenuAcciones(null);
+                              a.onClick();
+                            }}
+                          >
+                            <ListItemIcon>{a.icon}</ListItemIcon>
+                            <ListItemText>{a.label}</ListItemText>
+                          </MenuItem>
+                        ))}
+                      </Menu>
+                    </>
                   )}
                 </Box>
               </Box>
@@ -675,11 +802,6 @@ export const SolicitudDetailPage = () => {
                     {etiquetaProceso(solicitud.subcategoria, solicitud.subTipo)}
                   </Typography>
                 </Box>
-                {puedeTriage && !solicitudCerrada && (
-                  <Button size="small" variant="outlined" onClick={abrirDialogProceso}>
-                    Cambiar proceso
-                  </Button>
-                )}
               </Box>
 
               {/* Capturas / documentos adjuntos al crear la solicitud */}
@@ -771,7 +893,33 @@ export const SolicitudDetailPage = () => {
                   );
                 })()}
 
+              {esObservador && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  Estás como <strong>observador</strong> de esta solicitud: puedes ver su avance y
+                  comentar.
+                </Alert>
+              )}
+
               <DatosSolicitante solicitud={solicitud} />
+
+              {(solicitud.observadores?.length ?? 0) > 0 && (
+                <Box sx={{ mb: 2 }}>
+                  <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                    OBSERVADORES
+                  </Typography>
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mt: 0.5 }}>
+                    {solicitud.observadores.map((o) => (
+                      <Chip
+                        key={o.empleadoRfc}
+                        size="small"
+                        variant="outlined"
+                        icon={<VisibilityOutlinedIcon />}
+                        label={o.empleado?.nombreCompleto ?? o.empleadoRfc}
+                      />
+                    ))}
+                  </Box>
+                </Box>
+              )}
 
               <Grid container spacing={1} sx={{ mb: 2 }}>
                 {[
@@ -1047,16 +1195,6 @@ export const SolicitudDetailPage = () => {
                         {tieneTecnico ? "Reasignar técnico" : "Asignar técnico"}
                       </Button>
                     )}
-                  {/* Reasignar a otra área en cualquier etapa activa (N veces) */}
-                  {puedeTriage && !solicitudCerrada && (
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => setDialogReasignar(true)}
-                    >
-                      Reasignar a otra área
-                    </Button>
-                  )}
                   {transiciones.map((estado) => (
                     <Button
                       key={estado}
@@ -1070,19 +1208,7 @@ export const SolicitudDetailPage = () => {
                   ))}
                 </Box>
               )}
-              {/* Reabrir: solo Admin, para solicitudes resueltas por error */}
-              {user?.rol === "ADMIN" && solicitud.estado === "RESUELTO" && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  color="warning"
-                  onClick={() => setDialogReabrir(true)}
-                  sx={{ mb: 2 }}
-                >
-                  Reabrir solicitud
-                </Button>
-              )}
-              {user?.rol === "EMPLEADO" && solicitud.estado === "ABIERTO" && (
+              {user?.rol === "EMPLEADO" && !esObservador && solicitud.estado === "ABIERTO" && (
                 <Button
                   size="small"
                   variant="outlined"
@@ -1460,6 +1586,106 @@ export const SolicitudDetailPage = () => {
             disabled={!procesoSub || mismoProceso || !tipoValido || saving}
           >
             {saving ? <CircularProgress size={18} /> : "Cambiar proceso"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog observadores (Admin / Mesa de Ayuda) */}
+      <Dialog
+        open={dialogObservadores}
+        onClose={() => {
+          setDialogObservadores(false);
+          setRfcObservador("");
+        }}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Observadores</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Un observador ve la solicitud y todo su flujo y puede comentar, pero no puede cancelarla
+            ni cambiarla.
+          </Typography>
+          <Box sx={{ display: "flex", gap: 1, mb: 2 }}>
+            <TextField
+              label="RFC del empleado"
+              size="small"
+              value={rfcObservador}
+              onChange={(e) => setRfcObservador(e.target.value.toUpperCase().slice(0, 13))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAgregarObservador();
+                }
+              }}
+              fullWidth
+              autoFocus
+            />
+            <Button
+              variant="contained"
+              onClick={handleAgregarObservador}
+              disabled={rfcObservador.trim().length < 12 || saving}
+            >
+              Agregar
+            </Button>
+          </Box>
+          {(solicitud?.observadores?.length ?? 0) === 0 ? (
+            <Typography variant="body2" color="text.disabled">
+              Sin observadores.
+            </Typography>
+          ) : (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+              {solicitud.observadores.map((o) => (
+                <Box
+                  key={o.empleadoRfc}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    p: 1,
+                    border: "1px solid",
+                    borderColor: "divider",
+                    borderRadius: 1,
+                  }}
+                >
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="body2" fontWeight={600}>
+                      {o.empleado?.nombreCompleto ?? o.empleadoRfc}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      {o.empleadoRfc}
+                      {o.empleado?.area?.label ? ` · ${o.empleado.area.label}` : ""}
+                    </Typography>
+                    {o.agregadoPor && (
+                      <Typography variant="caption" color="text.disabled" display="block">
+                        Agregado por {o.agregadoPor.nombre} {o.agregadoPor.apellidos}
+                      </Typography>
+                    )}
+                  </Box>
+                  <Tooltip title="Quitar observador">
+                    <span>
+                      <IconButton
+                        size="small"
+                        onClick={() => handleQuitarObservador(o.empleadoRfc)}
+                        disabled={saving}
+                      >
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </Box>
+              ))}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              setDialogObservadores(false);
+              setRfcObservador("");
+            }}
+          >
+            Cerrar
           </Button>
         </DialogActions>
       </Dialog>

@@ -373,6 +373,15 @@ export const emitirCambioEstado = async (params: {
     mensaje: `Solicitud ${info.ref} cambió a: ${estadoLabel(params.estadoNuevo)}`,
   };
 
+  // Observadores: también se enteran del cambio de estado
+  const observadores = await prisma.ticketObservador.findMany({
+    where: { ticketId: params.ticketId },
+    select: { empleadoRfc: true },
+  });
+  observadores.forEach((o) =>
+    io?.to(`emp:${o.empleadoRfc}`).emit("ticket:estado_cambiado", payload),
+  );
+
   // Notificar al empleado dueño del ticket
   io?.to(`emp:${params.empleadoRfc}`).emit("ticket:estado_cambiado", {
     ...payload,
@@ -386,4 +395,24 @@ export const emitirCambioEstado = async (params: {
 
   // Notificar a admins / mesa de ayuda
   io?.to("admins").emit("ticket:estado_cambiado", payload);
+};
+
+// Aviso al empleado que fue agregado como observador de una solicitud.
+export const emitirObservadorAgregado = async (params: {
+  ticketId: number;
+  empleadoRfc: string;
+  agregadoPorNombre: string;
+}) => {
+  const info = await infoTicket(params.ticketId);
+  await crearNotificacion({
+    tipo: "TICKET_ACTUALIZADO",
+    titulo: `Te agregaron como observador de ${info.ref}`,
+    mensaje: `${info.asunto} — agregado por ${params.agregadoPorNombre}`,
+    empleadoRfc: params.empleadoRfc,
+    ticketId: params.ticketId,
+  });
+  io?.to(`emp:${params.empleadoRfc}`).emit("ticket:observador", {
+    ...info,
+    agregadoPor: params.agregadoPorNombre,
+  });
 };

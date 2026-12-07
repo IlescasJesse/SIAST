@@ -91,7 +91,7 @@ export async function obtenerAreaSoporteUsuario(
 /**
  * Filtro Prisma con las solicitudes que el usuario puede VER.
  *  - ADMIN / MESA_AYUDA: todas.
- *  - EMPLEADO: solo las propias (por RFC).
+ *  - EMPLEADO: las propias (por RFC) y las que observa (TicketObservador).
  *  - TECNICO_*: las asignadas a él (ticket.tecnicoId) o donde atendió/atiende un paso.
  *  - GESTOR_*: categoría RECURSOS_MATERIALES.
  *  - RESPONSABLE_*: subcategorías de su área, o tickets de otra área con un paso
@@ -100,7 +100,14 @@ export async function obtenerAreaSoporteUsuario(
  */
 export async function alcanceLecturaTickets(user: JwtPayload): Promise<Prisma.TicketWhereInput> {
   if (esStaffGlobal(user.rol)) return {};
-  if (user.rol === "EMPLEADO") return user.rfc ? { empleadoRfc: user.rfc } : NINGUNO;
+  // EMPLEADO: las propias y las que observa (agregado como observador por Admin/Mesa)
+  if (user.rol === "EMPLEADO") {
+    return user.rfc
+      ? {
+          OR: [{ empleadoRfc: user.rfc }, { observadores: { some: { empleadoRfc: user.rfc } } }],
+        }
+      : NINGUNO;
+  }
   if (esTecnico(user.rol)) {
     return { OR: [{ tecnicoId: user.id }, { pasos: { some: { tecnicoId: user.id } } }] };
   }

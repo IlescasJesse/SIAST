@@ -221,6 +221,15 @@ export const useNotifStore = create((set, get) => ({
         }),
       ),
     );
+    socket.on("ticket:observador", (d) =>
+      add(
+        deTicket(d, {
+          tipo: "TICKET_ACTUALIZADO",
+          titulo: "Te agregaron como observador",
+          detalle: d.agregadoPor ? `Agregado por ${d.agregadoPor}` : "",
+        }),
+      ),
+    );
     socket.on("ticket:relevado", (d) =>
       add(
         deTicket(d, {

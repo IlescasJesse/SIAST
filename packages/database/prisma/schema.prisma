@@ -160,6 +160,7 @@ model Usuario {
 
   @@index([rol])
   @@index([activo])
+  observadoresAgregados TicketObservador[] @relation("ObservadorAgregadoPor")
   @@map("usuarios")
 }
 
@@ -253,6 +254,7 @@ model Empleado {
   @@index([rfc])
   @@index([areaId])
   @@index([piso])
+  ticketsObservados   TicketObservador[]
   @@map("empleados")
 }
 
@@ -429,6 +431,7 @@ model Ticket {
   @@index([activo])
   @@index([empleadoRfc, estado, activo])
   @@index([muebleId])
+  observadores        TicketObservador[]
   @@map("tickets")
 }
 
@@ -454,6 +457,27 @@ model HistorialTicket {
   @@index([ticketId])
   @@index([createdAt])
   @@map("historial_tickets")
+}
+
+// ============================================================
+// OBSERVADORES DEL TICKET
+// Empleados agregados por Admin / Mesa de Ayuda (por RFC) para seguir una solicitud
+// ajena: ven el detalle y todo el flujo y pueden comentar, pero no cancelar ni operar.
+// ============================================================
+
+model TicketObservador {
+  id            Int      @id @default(autoincrement())
+  ticketId      Int      @map("ticket_id")
+  ticket        Ticket   @relation(fields: [ticketId], references: [id])
+  empleadoRfc   String   @map("empleado_rfc") @db.VarChar(13)
+  empleado      Empleado @relation(fields: [empleadoRfc], references: [rfc])
+  agregadoPorId Int?     @map("agregado_por_id")
+  agregadoPor   Usuario? @relation("ObservadorAgregadoPor", fields: [agregadoPorId], references: [id])
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([ticketId, empleadoRfc])
+  @@index([empleadoRfc])
+  @@map("ticket_observadores")
 }
 
 // ============================================================

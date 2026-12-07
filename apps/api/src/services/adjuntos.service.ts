@@ -117,8 +117,14 @@ export const adjuntarASolicitud = async (
   const ticket = await prisma.ticket.findFirst({ where: { id: ticketId, activo: true } });
   if (!ticket) throw Object.assign(new Error("Solicitud no encontrada"), { status: 404 });
 
-  // Mismo alcance que la lectura: el empleado solo adjunta en sus propias solicitudes
+  // Mismo alcance que la lectura; además un observador no adjunta a la solicitud
+  // (solo el solicitante), aunque sí puede adjuntar dentro de sus comentarios.
   await verificarLecturaTicket(ticketId, user);
+  if (user.rol === "EMPLEADO" && ticket.empleadoRfc !== user.rfc) {
+    throw Object.assign(new Error("Solo el solicitante puede adjuntar a la solicitud"), {
+      status: 403,
+    });
+  }
 
   const existentes = await prisma.adjunto.count({ where: { ticketId, comentarioId: null } });
   if (existentes + archivos.length > MAX_ADJUNTOS_POR_SOLICITUD) {

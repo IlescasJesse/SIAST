@@ -260,3 +260,29 @@ export const solicitante = async (req: AuthRequest, res: Response, next: NextFun
     next(err);
   }
 };
+
+export const agregarObservador = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const data = await ticketsService.agregarObservador(
+      parseId(req.params.id),
+      req.body?.rfc,
+      req.user!,
+    );
+    res.status(201).json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const quitarObservador = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const data = await ticketsService.quitarObservador(
+      parseId(req.params.id),
+      String(req.params.rfc ?? ""),
+      req.user!,
+    );
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};

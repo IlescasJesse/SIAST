@@ -488,6 +488,15 @@ export const crearTicket = async (
 // para no repartir teléfonos y correos personales de más.
 const ticketDetalleInclude = {
   ...ticketInclude,
+  observadores: {
+    orderBy: { createdAt: "asc" as const },
+    select: {
+      empleadoRfc: true,
+      createdAt: true,
+      empleado: { select: { nombreCompleto: true, area: { select: { label: true } } } },
+      agregadoPor: { select: { nombre: true, apellidos: true } },
+    },
+  },
   empleado: {
     select: {
       rfc: true,
@@ -1622,3 +1631,94 @@ export const obtenerSolicitante = async (rfc: string) =>
     where: { rfc, activo: true },
     select: { rfc: true, nombreCompleto: true, extension: true },
   });
+
+// ── Observadores ────────────────────────────────────────────────────────────
+// Admin / Mesa de Ayuda agregan por RFC a otro empleado para que siga la solicitud:
+// ve el detalle y el flujo y comenta, pero no cancela ni opera (eso exige ser el
+// solicitante o staff). El alcance de lectura lo da alcanceLecturaTickets.
+
+const observadorSelect = {
+  empleadoRfc: true,
+  createdAt: true,
+  empleado: { select: { nombreCompleto: true, area: { select: { label: true } } } },
+  agregadoPor: { select: { nombre: true, apellidos: true } },
+};
+
+function soloStaffGlobal(user: JwtPayload) {
+  if (!esStaffGlobal(user.rol)) {
+    throw Object.assign(new Error("Solo Admin o Mesa de Ayuda manejan observadores"), {
+      status: 403,
+    });
+  }
+}
+
+export const listarObservadores = (ticketId: number) =>
+  prisma.ticketObservador.findMany({
+    where: { ticketId },
+    orderBy: { createdAt: "asc" },
+    select: observadorSelect,
+  });
+
+export const agregarObservador = async (ticketId: number, rfcParam: string, user: JwtPayload) => {
+  soloStaffGlobal(user);
+  const rfc = (rfcParam ?? "").toString().trim().toUpperCase();
+  if (!/^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/.test(rfc)) {
+    throw Object.assign(new Error("RFC inválido"), { status: 400 });
+  }
+  const ticket = await prisma.ticket.findFirst({ where: { id: ticketId, activo: true } });
+  if (!ticket) throw Object.assign(new Error("Solicitud no encontrada"), { status: 404 });
+  if (ticket.empleadoRfc === rfc) {
+    throw Object.assign(new Error("Ese empleado es el solicitante"), { status: 400 });
+  }
+  const empleado = await prisma.empleado.findFirst({
+    where: { rfc, activo: true },
+    select: { rfc: true, nombreCompleto: true },
+  });
+  if (!empleado) {
+    throw Object.assign(new Error("No existe un empleado activo con ese RFC"), { status: 404 });
+  }
+  const ya = await prisma.ticketObservador.findUnique({
+    where: { ticketId_empleadoRfc: { ticketId, empleadoRfc: rfc } },
+  });
+  if (ya) throw Object.assign(new Error("Ya es observador de esta solicitud"), { status: 409 });
+
+  await prisma.ticketObservador.create({
+    data: { ticketId, empleadoRfc: rfc, agregadoPorId: user.id },
+  });
+  await prisma.historialTicket.create({
+    data: {
+      ticketId,
+      estadoAnterior: ticket.estado,
+      estadoNuevo: ticket.estado,
+      usuarioId: user.id,
+      comentario: `${empleado.nombreCompleto} agregado como observador por ${user.nombre}`,
+    },
+  });
+  await notif.emitirObservadorAgregado({
+    ticketId,
+    empleadoRfc: rfc,
+    agregadoPorNombre: user.nombre,
+  });
+  return listarObservadores(ticketId);
+};
+
+export const quitarObservador = async (ticketId: number, rfcParam: string, user: JwtPayload) => {
+  soloStaffGlobal(user);
+  const rfc = (rfcParam ?? "").toString().trim().toUpperCase();
+  const obs = await prisma.ticketObservador.findUnique({
+    where: { ticketId_empleadoRfc: { ticketId, empleadoRfc: rfc } },
+    include: { empleado: { select: { nombreCompleto: true } }, ticket: true },
+  });
+  if (!obs) throw Object.assign(new Error("No es observador de esta solicitud"), { status: 404 });
+  await prisma.ticketObservador.delete({ where: { id: obs.id } });
+  await prisma.historialTicket.create({
+    data: {
+      ticketId,
+      estadoAnterior: obs.ticket.estado,
+      estadoNuevo: obs.ticket.estado,
+      usuarioId: user.id,
+      comentario: `${obs.empleado.nombreCompleto} ya no es observador (quitado por ${user.nombre})`,
+    },
+  });
+  return listarObservadores(ticketId);
+};

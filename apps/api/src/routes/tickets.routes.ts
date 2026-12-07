@@ -100,6 +100,9 @@ router.patch(
   ),
   ctrl.cambiarProceso,
 );
+// Observadores (empleados que siguen la solicitud): solo Admin y Mesa de Ayuda.
+router.post("/:id/observadores", requireRol("ADMIN", "MESA_AYUDA"), ctrl.agregarObservador);
+router.delete("/:id/observadores/:rfc", requireRol("ADMIN", "MESA_AYUDA"), ctrl.quitarObservador);
 // Reabrir una solicitud resuelta por error: solo Administrador.
 router.patch("/:id/reabrir", requireRol("ADMIN"), ctrl.reabrir);
 router.patch(

@@ -177,6 +177,14 @@ export const SolicitudListPage = () => {
                           variant="outlined"
                           sx={{ fontFamily: "monospace", fontWeight: 700, fontSize: 11 }}
                         />
+                        {/* Empleado observador de una solicitud ajena */}
+                        {user?.rol === "EMPLEADO" && solicitud.empleadoRfc !== user.rfc && (
+                          <Chip
+                            label="Observando"
+                            size="small"
+                            sx={{ ml: 0.5, height: 18, fontSize: 10 }}
+                          />
+                        )}
                       </TableCell>
                       <TableCell sx={{ maxWidth: 220 }}>
                         <Typography variant="body2" noWrap>{solicitud.asunto}</Typography>
