@@ -2,8 +2,18 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PRIMARY_ALPHA } from "../../theme/index.js";
 import {
-  Badge, IconButton, Drawer, Box, Typography, List, ListItem,
-  ListItemText, Chip, Button, Divider, Tooltip, Alert,
+  Badge,
+  IconButton,
+  Drawer,
+  Box,
+  Typography,
+  List,
+  ListItem,
+  Chip,
+  Button,
+  Divider,
+  Tooltip,
+  Alert,
 } from "@mui/material";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import NotificationsOffIcon from "@mui/icons-material/NotificationsOff";
@@ -23,13 +33,13 @@ import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 
 const TIPO_ICON = {
-  TICKET_CREADO:      <AddCircleOutlineIcon sx={{ fontSize: 18, color: "primary.main" }} />,
-  TICKET_ASIGNADO:    <AssignmentIndIcon sx={{ fontSize: 18, color: "info.main" }} />,
+  TICKET_CREADO: <AddCircleOutlineIcon sx={{ fontSize: 18, color: "primary.main" }} />,
+  TICKET_ASIGNADO: <AssignmentIndIcon sx={{ fontSize: 18, color: "info.main" }} />,
   TICKET_ACTUALIZADO: <SyncIcon sx={{ fontSize: 18, color: "text.secondary" }} />,
-  TICKET_RESUELTO:    <CheckCircleOutlineIcon sx={{ fontSize: 18, color: "success.main" }} />,
-  TICKET_CANCELADO:   <CancelOutlinedIcon sx={{ fontSize: 18, color: "error.main" }} />,
-  TICKET_URGENTE:     <PriorityHighIcon sx={{ fontSize: 18, color: "error.main" }} />,
-  NOVEDAD:            <AutoAwesomeIcon sx={{ fontSize: 18, color: "#9D2449" }} />,
+  TICKET_RESUELTO: <CheckCircleOutlineIcon sx={{ fontSize: 18, color: "success.main" }} />,
+  TICKET_CANCELADO: <CancelOutlinedIcon sx={{ fontSize: 18, color: "error.main" }} />,
+  TICKET_URGENTE: <PriorityHighIcon sx={{ fontSize: 18, color: "error.main" }} />,
+  NOVEDAD: <AutoAwesomeIcon sx={{ fontSize: 18, color: "#9D2449" }} />,
 };
 
 export const NotificationCenter = () => {
@@ -75,8 +85,18 @@ export const NotificationCenter = () => {
       </Tooltip>
 
       <Drawer anchor="right" open={open} onClose={() => setOpen(false)}>
-        <Box sx={{ width: 340, p: 2, height: "100%", display: "flex", flexDirection: "column" }}>
-          <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
+        <Box
+          sx={{
+            width: { xs: "100vw", sm: 440 },
+            p: 2,
+            height: "100%",
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          <Box
+            sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}
+          >
             <Typography variant="h6" fontWeight={700}>
               Notificaciones
             </Typography>
@@ -117,23 +137,40 @@ export const NotificationCenter = () => {
             </Typography>
           ) : (
             <List dense sx={{ overflow: "auto", flex: 1 }}>
-              {notificaciones.map((n) => (
-                <ListItem
-                  key={n.id}
-                  onClick={() => handleClick(n)}
-                  sx={{
-                    borderRadius: 2,
-                    mb: 0.5,
-                    bgcolor: n.leida ? "transparent" : PRIMARY_ALPHA(0.07),
-                    cursor: (n.data?.ticketId ?? n.data?.id ?? n.data?.novedad) ? "pointer" : "default",
-                    "&:hover": { bgcolor: PRIMARY_ALPHA(0.04) },
-                  }}
-                >
-                  <ListItemText
-                    primary={
+              {notificaciones.map((n) => {
+                const navegable = Boolean(n.data?.ticketId ?? n.data?.id ?? n.data?.novedad);
+                const detalle = n.detalle ?? n.mensaje;
+                return (
+                  <ListItem
+                    key={n.id}
+                    onClick={() => handleClick(n)}
+                    alignItems="flex-start"
+                    sx={{
+                      borderRadius: 2,
+                      mb: 0.75,
+                      px: 1.5,
+                      py: 1.25,
+                      gap: 1.5,
+                      border: "1px solid",
+                      borderColor: n.leida ? "divider" : "transparent",
+                      bgcolor: n.leida ? "transparent" : PRIMARY_ALPHA(0.07),
+                      cursor: navegable ? "pointer" : "default",
+                      "&:hover": { bgcolor: PRIMARY_ALPHA(0.04) },
+                    }}
+                  >
+                    <Box sx={{ pt: 0.25, flexShrink: 0 }}>
+                      {TIPO_ICON[n.tipo] ?? (
+                        <HelpOutlineIcon sx={{ fontSize: 18, color: "text.disabled" }} />
+                      )}
+                    </Box>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      {/* Qué pasó + nuevo */}
                       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        {TIPO_ICON[n.tipo] ?? <HelpOutlineIcon sx={{ fontSize: 18, color: "text.disabled" }} />}
-                        <Typography variant="body2" fontWeight={n.leida ? 400 : 600} sx={{ flex: 1 }}>
+                        <Typography
+                          variant="body2"
+                          fontWeight={n.leida ? 500 : 700}
+                          sx={{ flex: 1 }}
+                        >
                           {n.titulo}
                         </Typography>
                         {!n.leida && (
@@ -141,23 +178,83 @@ export const NotificationCenter = () => {
                             label="Nuevo"
                             size="small"
                             color="primary"
-                            sx={{ height: 16, fontSize: 10 }}
+                            sx={{ height: 18, fontSize: 10 }}
                           />
                         )}
-                        {(n.data?.ticketId ?? n.data?.id) && (
-                          <OpenInNewIcon sx={{ fontSize: 14, color: "text.disabled" }} />
+                      </Box>
+
+                      {/* Folio + asunto de la solicitud */}
+                      {(n.folio || n.asunto) && (
+                        <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mt: 0.5 }}>
+                          {n.folio && (
+                            <Typography
+                              variant="caption"
+                              fontWeight={700}
+                              color="primary"
+                              sx={{ fontFamily: "monospace", flexShrink: 0 }}
+                            >
+                              {n.folio}
+                            </Typography>
+                          )}
+                          {n.asunto && (
+                            <Typography
+                              variant="body2"
+                              color="text.primary"
+                              sx={{
+                                overflow: "hidden",
+                                display: "-webkit-box",
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: "vertical",
+                              }}
+                            >
+                              {n.asunto}
+                            </Typography>
+                          )}
+                        </Box>
+                      )}
+
+                      {/* Detalle (estado anterior, técnico, área, paso…) */}
+                      {detalle && (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          display="block"
+                          sx={{ mt: 0.25 }}
+                        >
+                          {detalle}
+                        </Typography>
+                      )}
+
+                      {/* Tiempo + abrir */}
+                      <Box
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          mt: 0.5,
+                        }}
+                      >
+                        <Typography variant="caption" color="text.disabled">
+                          {formatDistanceToNow(new Date(n.id), { addSuffix: true, locale: es })}
+                        </Typography>
+                        {navegable && n.tipo !== "NOVEDAD" && (
+                          <Box
+                            sx={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 0.5,
+                              color: "text.disabled",
+                            }}
+                          >
+                            <Typography variant="caption">Ver solicitud</Typography>
+                            <OpenInNewIcon sx={{ fontSize: 13 }} />
+                          </Box>
                         )}
                       </Box>
-                    }
-                    secondary={
-                      <Typography variant="caption" color="text.secondary">
-                        {n.mensaje && `${n.mensaje} · `}
-                        {formatDistanceToNow(new Date(n.id), { addSuffix: true, locale: es })}
-                      </Typography>
-                    }
-                  />
-                </ListItem>
-              ))}
+                    </Box>
+                  </ListItem>
+                );
+              })}
             </List>
           )}
         </Box>

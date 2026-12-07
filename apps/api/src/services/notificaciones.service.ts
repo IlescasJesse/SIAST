@@ -12,6 +12,42 @@ export const setIo = (socketServer: Server) => {
 
 export const getIo = () => io;
 
+const ESTADO_LABEL: Record<string, string> = {
+  ABIERTO: "Abierta",
+  ASIGNADO: "Asignada",
+  EN_PROGRESO: "En progreso",
+  RESUELTO: "Resuelta",
+  CANCELADO: "Cancelada",
+};
+const estadoLabel = (e: string) => ESTADO_LABEL[e] ?? e;
+
+/**
+ * Datos legibles de la solicitud para los avisos: folio (no el id interno), asunto,
+ * área y solicitante. Viajan en cada evento de socket para que el panel de
+ * notificaciones muestre información real.
+ */
+async function infoTicket(ticketId: number) {
+  const t = await prisma.ticket.findUnique({
+    where: { id: ticketId },
+    select: {
+      folio: true,
+      asunto: true,
+      prioridad: true,
+      area: { select: { label: true } },
+      empleado: { select: { nombreCompleto: true } },
+    },
+  });
+  return {
+    ticketId,
+    folio: t?.folio ?? null,
+    ref: t?.folio ?? `#${ticketId}`,
+    asunto: t?.asunto ?? "",
+    prioridad: t?.prioridad ?? null,
+    area: t?.area?.label ?? null,
+    solicitante: t?.empleado?.nombreCompleto ?? null,
+  };
+}
+
 export const crearNotificacion = async (params: {
   tipo: TipoNotificacion;
   titulo: string;
@@ -31,6 +67,7 @@ export const emitirTicketNuevo = async (ticket: {
   empleadoRfc: string;
   areaLabel: string;
 }) => {
+  const info = await infoTicket(ticket.id);
   // Crear notificaciones en BD para todos los admins
   const admins = await prisma.usuario.findMany({
     where: { rol: "ADMIN", activo: true },
@@ -41,7 +78,7 @@ export const emitirTicketNuevo = async (ticket: {
     admins.map((admin) =>
       crearNotificacion({
         tipo: "TICKET_CREADO",
-        titulo: `Nueva solicitud #${ticket.id}`,
+        titulo: `Nueva solicitud ${info.ref}`,
         mensaje: `${ticket.asunto} — ${ticket.areaLabel} (${ticket.prioridad})`,
         usuarioId: admin.id,
         ticketId: ticket.id,
@@ -51,6 +88,7 @@ export const emitirTicketNuevo = async (ticket: {
 
   // Emitir socket a sala admins
   io?.to("admins").emit("ticket:nuevo", {
+    ...info,
     id: ticket.id,
     asunto: ticket.asunto,
     categoria: ticket.categoria,
@@ -72,18 +110,19 @@ export const emitirTicketAsignado = async (params: {
   empleadoNombre: string;
   areaLabel: string;
 }) => {
+  const info = await infoTicket(params.ticketId);
   // Notificaciones en BD
   await Promise.all([
     crearNotificacion({
       tipo: "TICKET_ASIGNADO",
-      titulo: `Solicitud #${params.ticketId} asignada a ti`,
+      titulo: `Solicitud ${info.ref} asignada a ti`,
       mensaje: `Se te asignó la solicitud: ${params.asunto}`,
       usuarioId: params.tecnicoId,
       ticketId: params.ticketId,
     }),
     crearNotificacion({
       tipo: "TICKET_ASIGNADO",
-      titulo: `Tu solicitud #${params.ticketId} fue asignada`,
+      titulo: `Tu solicitud ${info.ref} fue asignada`,
       mensaje: `Tu solicitud fue asignada a ${params.tecnicoNombre}`,
       empleadoRfc: params.empleadoRfc,
       ticketId: params.ticketId,
@@ -92,15 +131,17 @@ export const emitirTicketAsignado = async (params: {
 
   // Socket.IO
   io?.to(`user:${params.tecnicoId}`).emit("ticket:asignado", {
+    ...info,
     ticketId: params.ticketId,
     asunto: params.asunto,
     asignadoPor: params.adminNombre,
   });
   io?.to(`emp:${params.empleadoRfc}`).emit("ticket:asignado_empleado", {
+    ...info,
     ticketId: params.ticketId,
     asunto: params.asunto,
     tecnico: params.tecnicoNombre,
-    mensaje: `Tu solicitud #${params.ticketId} ha sido asignada a ${params.tecnicoNombre}`,
+    mensaje: `Tu solicitud ${info.ref} ha sido asignada a ${params.tecnicoNombre}`,
   });
 
   // WA al técnico si tiene teléfono registrado
@@ -133,15 +174,17 @@ export const emitirPasoAsignado = async (params: {
   asunto: string;
   empleadoRfc: string;
 }) => {
+  const info = await infoTicket(params.ticketId);
   await crearNotificacion({
     tipo: "TICKET_ASIGNADO",
-    titulo: `Paso ${params.pasoOrden} asignado — Solicitud #${params.ticketId}`,
+    titulo: `Paso ${params.pasoOrden} asignado — Solicitud ${info.ref}`,
     mensaje: `Se te asignó: "${params.pasoNombre}" en la solicitud: ${params.asunto}`,
     usuarioId: params.tecnicoId,
     ticketId: params.ticketId,
   });
 
   io?.to(`user:${params.tecnicoId}`).emit("ticket:paso_asignado", {
+    ...info,
     ticketId: params.ticketId,
     pasoId: params.pasoId,
     pasoOrden: params.pasoOrden,
@@ -158,6 +201,7 @@ export const emitirPasoListo = async (params: {
   asunto: string;
   empleadoRfc: string;
 }) => {
+  const info = await infoTicket(params.ticketId);
   const rolLabel = LABEL_ROL[params.rolRequerido] ?? params.rolRequerido;
 
   const destinatarios = await prisma.usuario.findMany({
@@ -169,7 +213,7 @@ export const emitirPasoListo = async (params: {
     destinatarios.map((u) =>
       crearNotificacion({
         tipo: "TICKET_ACTUALIZADO",
-        titulo: `Solicitud #${params.ticketId} — Paso ${params.pasoOrden} listo para asignar`,
+        titulo: `Solicitud ${info.ref} — Paso ${params.pasoOrden} listo para asignar`,
         mensaje: `"${params.pasoNombre}" requiere un ${rolLabel}. Solicitud: ${params.asunto}`,
         usuarioId: u.id,
         ticketId: params.ticketId,
@@ -178,6 +222,7 @@ export const emitirPasoListo = async (params: {
   );
 
   io?.to("admins").emit("ticket:paso_listo", {
+    ...info,
     ticketId: params.ticketId,
     pasoOrden: params.pasoOrden,
     pasoNombre: params.pasoNombre,
@@ -196,6 +241,7 @@ export const emitirTicketReasignado = async (params: {
   areaNuevaNombre: string;
   reasignadoPorNombre: string;
 }) => {
+  const info = await infoTicket(params.ticketId);
   // In-app únicamente (sin WhatsApp — pendiente de que OTP migre a correo institucional)
   const responsablesNuevaArea = await prisma.usuario.findMany({
     where: {
@@ -218,7 +264,7 @@ export const emitirTicketReasignado = async (params: {
     ...responsablesNuevaArea.map((r) =>
       crearNotificacion({
         tipo: "TICKET_ACTUALIZADO",
-        titulo: `Solicitud #${params.ticketId} reasignada a tu área`,
+        titulo: `Solicitud ${info.ref} reasignada a tu área`,
         mensaje: `"${params.asunto}" fue reasignada de ${params.areaAnteriorNombre} a ${params.areaNuevaNombre} por ${params.reasignadoPorNombre}`,
         usuarioId: r.id,
         ticketId: params.ticketId,
@@ -226,7 +272,7 @@ export const emitirTicketReasignado = async (params: {
     ),
     crearNotificacion({
       tipo: "TICKET_ACTUALIZADO",
-      titulo: `Tu solicitud #${params.ticketId} fue reasignada`,
+      titulo: `Tu solicitud ${info.ref} fue reasignada`,
       mensaje: `Tu solicitud pasó de ${params.areaAnteriorNombre} a ${params.areaNuevaNombre}`,
       empleadoRfc: params.empleadoRfc,
       ticketId: params.ticketId,
@@ -234,11 +280,12 @@ export const emitirTicketReasignado = async (params: {
   ]);
 
   const payload = {
+    ...info,
     ticketId: params.ticketId,
     asunto: params.asunto,
     areaAnterior: params.areaAnteriorNombre,
     areaNueva: params.areaNuevaNombre,
-    mensaje: `Solicitud #${params.ticketId} reasignada a ${params.areaNuevaNombre}`,
+    mensaje: `Solicitud ${info.ref} reasignada a ${params.areaNuevaNombre}`,
     timestamp: new Date(),
   };
   responsablesNuevaArea.forEach((r) => {
@@ -255,12 +302,13 @@ export const emitirTecnicoRelevado = async (params: {
   tecnicoIds: number[];
   motivo: string;
 }) => {
+  const info = await infoTicket(params.ticketId);
   const ids = [...new Set(params.tecnicoIds)];
   await Promise.all(
     ids.map((usuarioId) =>
       crearNotificacion({
         tipo: "TICKET_ACTUALIZADO",
-        titulo: `Solicitud #${params.ticketId} ya no está a tu cargo`,
+        titulo: `Solicitud ${info.ref} ya no está a tu cargo`,
         mensaje: `"${params.asunto}" — ${params.motivo}`,
         usuarioId,
         ticketId: params.ticketId,
@@ -269,6 +317,7 @@ export const emitirTecnicoRelevado = async (params: {
   );
   ids.forEach((id) => {
     io?.to(`user:${id}`).emit("ticket:relevado", {
+      ...info,
       ticketId: params.ticketId,
       asunto: params.asunto,
       mensaje: params.motivo,
@@ -283,6 +332,7 @@ export const emitirCambioEstado = async (params: {
   empleadoRfc: string;
   tecnicoId?: number;
 }) => {
+  const info = await infoTicket(params.ticketId);
   const tipo =
     params.estadoNuevo === "RESUELTO"
       ? ("TICKET_RESUELTO" as TipoNotificacion)
@@ -291,8 +341,8 @@ export const emitirCambioEstado = async (params: {
   const notifPromises: Promise<unknown>[] = [
     crearNotificacion({
       tipo,
-      titulo: `Solicitud #${params.ticketId} — ${params.estadoNuevo}`,
-      mensaje: `El estado cambió de ${params.estadoAnterior} a ${params.estadoNuevo}`,
+      titulo: `Solicitud ${info.ref} — ${estadoLabel(params.estadoNuevo)}`,
+      mensaje: `${info.asunto}: pasó de ${estadoLabel(params.estadoAnterior)} a ${estadoLabel(params.estadoNuevo)}`,
       empleadoRfc: params.empleadoRfc,
       ticketId: params.ticketId,
     }),
@@ -303,8 +353,8 @@ export const emitirCambioEstado = async (params: {
     notifPromises.push(
       crearNotificacion({
         tipo,
-        titulo: `Solicitud #${params.ticketId} — ${params.estadoNuevo}`,
-        mensaje: `El estado de la solicitud cambió de ${params.estadoAnterior} a ${params.estadoNuevo}`,
+        titulo: `Solicitud ${info.ref} — ${estadoLabel(params.estadoNuevo)}`,
+        mensaje: `${info.asunto}: pasó de ${estadoLabel(params.estadoAnterior)} a ${estadoLabel(params.estadoNuevo)}`,
         usuarioId: params.tecnicoId,
         ticketId: params.ticketId,
       }),
@@ -314,16 +364,19 @@ export const emitirCambioEstado = async (params: {
   await Promise.all(notifPromises);
 
   const payload = {
+    ...info,
     ticketId: params.ticketId,
     estadoAnterior: params.estadoAnterior,
     estadoNuevo: params.estadoNuevo,
-    mensaje: `Solicitud #${params.ticketId} cambió a: ${params.estadoNuevo}`,
+    estadoAnteriorLabel: estadoLabel(params.estadoAnterior),
+    estadoNuevoLabel: estadoLabel(params.estadoNuevo),
+    mensaje: `Solicitud ${info.ref} cambió a: ${estadoLabel(params.estadoNuevo)}`,
   };
 
   // Notificar al empleado dueño del ticket
   io?.to(`emp:${params.empleadoRfc}`).emit("ticket:estado_cambiado", {
     ...payload,
-    mensaje: `Tu solicitud #${params.ticketId} cambió a estado: ${params.estadoNuevo}`,
+    mensaje: `Tu solicitud ${info.ref} cambió a: ${estadoLabel(params.estadoNuevo)}`,
   });
 
   // Notificar al técnico asignado

@@ -128,7 +128,11 @@ export const useNotifStore = create((set, get) => ({
     });
 
     const add = (notif) => {
-      mostrarNotifNativa(notif.tipo, notif.titulo, notif.mensaje);
+      mostrarNotifNativa(
+        notif.tipo,
+        notif.folio ? `${notif.titulo} — ${notif.folio}` : notif.titulo,
+        [notif.asunto, notif.detalle ?? notif.mensaje].filter(Boolean).join("\n"),
+      );
       set((s) => ({
         notificaciones: [{ ...notif, id: Date.now(), leida: false }, ...s.notificaciones],
         noLeidas: s.noLeidas + 1,
@@ -136,43 +140,95 @@ export const useNotifStore = create((set, get) => ({
       }));
     };
 
+    // Cada aviso de solicitud lleva: titulo (qué pasó), folio, asunto y detalle.
+    // La API manda folio/asunto/área en el payload (antes solo el id interno).
+    const ref = (d) => d.folio ?? `#${d.ticketId ?? d.id}`;
+    const deTicket = (d, extra) => ({
+      folio: ref(d),
+      asunto: d.asunto ?? "",
+      area: d.area ?? null,
+      data: { ticketId: d.ticketId ?? d.id, folio: d.folio },
+      ...extra,
+    });
+
     socket.on("ticket:nuevo", (d) =>
-      add({ tipo: "TICKET_CREADO", titulo: `Nuevo ticket #${d.id}`, mensaje: d.asunto, data: d }),
+      add(
+        deTicket(d, {
+          tipo: "TICKET_CREADO",
+          titulo: "Nueva solicitud",
+          detalle: [d.solicitante, d.area].filter(Boolean).join(" · "),
+        }),
+      ),
     );
     socket.on("ticket:asignado", (d) =>
-      add({
-        tipo: "TICKET_ASIGNADO",
-        titulo: `Ticket #${d.ticketId} asignado`,
-        mensaje: d.asunto,
-        data: d,
-      }),
+      add(
+        deTicket(d, {
+          tipo: "TICKET_ASIGNADO",
+          titulo: "Se te asignó una solicitud",
+          detalle: [d.asignadoPor && `Asignada por ${d.asignadoPor}`, d.area]
+            .filter(Boolean)
+            .join(" · "),
+        }),
+      ),
     );
     socket.on("ticket:asignado_empleado", (d) =>
-      add({
-        tipo: "TICKET_ASIGNADO",
-        titulo: d.mensaje,
-        mensaje: `Técnico: ${d.tecnico}`,
-        data: d,
-      }),
+      add(
+        deTicket(d, {
+          tipo: "TICKET_ASIGNADO",
+          titulo: "Tu solicitud fue asignada",
+          detalle: `Técnico: ${d.tecnico}`,
+        }),
+      ),
     );
     socket.on("ticket:estado_cambiado", (d) =>
-      add({ tipo: "TICKET_ACTUALIZADO", titulo: d.mensaje, mensaje: "", data: d }),
+      add(
+        deTicket(d, {
+          tipo:
+            d.estadoNuevo === "RESUELTO"
+              ? "TICKET_RESUELTO"
+              : d.estadoNuevo === "CANCELADO"
+                ? "TICKET_CANCELADO"
+                : "TICKET_ACTUALIZADO",
+          titulo: `Cambió a ${d.estadoNuevoLabel ?? d.estadoNuevo}`,
+          detalle: `Antes: ${d.estadoAnteriorLabel ?? d.estadoAnterior}`,
+        }),
+      ),
     );
     socket.on("ticket:paso_asignado", (d) =>
-      add({
-        tipo: "TICKET_ASIGNADO",
-        titulo: `Paso ${d.pasoOrden} asignado — Solicitud #${d.ticketId}`,
-        mensaje: d.pasoNombre,
-        data: { ticketId: d.ticketId },
-      }),
+      add(
+        deTicket(d, {
+          tipo: "TICKET_ASIGNADO",
+          titulo: `Se te asignó el paso ${d.pasoOrden}`,
+          detalle: d.pasoNombre,
+        }),
+      ),
     );
     socket.on("ticket:paso_listo", (d) =>
-      add({
-        tipo: "TICKET_ACTUALIZADO",
-        titulo: `Solicitud #${d.ticketId} — Paso ${d.pasoOrden} listo para asignar`,
-        mensaje: `${d.pasoNombre} · Requiere: ${d.rolLabel}`,
-        data: { ticketId: d.ticketId },
-      }),
+      add(
+        deTicket(d, {
+          tipo: "TICKET_ACTUALIZADO",
+          titulo: `Paso ${d.pasoOrden} listo para asignar`,
+          detalle: `${d.pasoNombre} · Requiere: ${d.rolLabel}`,
+        }),
+      ),
+    );
+    socket.on("ticket:reasignado", (d) =>
+      add(
+        deTicket(d, {
+          tipo: "TICKET_ACTUALIZADO",
+          titulo: "Solicitud reasignada de área",
+          detalle: `${d.areaAnterior} → ${d.areaNueva}`,
+        }),
+      ),
+    );
+    socket.on("ticket:relevado", (d) =>
+      add(
+        deTicket(d, {
+          tipo: "TICKET_ACTUALIZADO",
+          titulo: "Ya no está a tu cargo",
+          detalle: d.mensaje,
+        }),
+      ),
     );
 
     // Novedad lanzada en vivo desde el monitor.
@@ -197,7 +253,8 @@ export const useNotifStore = create((set, get) => ({
     if (!novedadAbierta) return;
     if (usuario) {
       const vistas = leerVistas(usuario);
-      if (!vistas.includes(novedadAbierta.id)) guardarVistas(usuario, [...vistas, novedadAbierta.id]);
+      if (!vistas.includes(novedadAbierta.id))
+        guardarVistas(usuario, [...vistas, novedadAbierta.id]);
     }
     const item = notificaciones.find(
       (x) => x.tipo === "NOVEDAD" && x.data?.novedad?.id === novedadAbierta.id,
