@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.9.0 — 2026-12-07 · MENOR
+
+- Agregar reapertura por Admin, cambio de proceso y extensión obligatoria en solicitudes (SolicitudDetailPage, SolicitudNewPage) — Jesse Ilescas (`6ccd4aa`)
+
 ## v1.8.0 — 2026-12-03 · MENOR
 
 - Ampliar perfil de staff con estadísticas, contacto editable y accesos recientes (PerfilPage) — Jesse Ilescas (`4b56baa`)
