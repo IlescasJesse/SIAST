@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.10.0 — 2026-12-07 · MENOR
+
+- Pasar a Asignado al aceptar y permitir que el responsable de área atienda la solicitud (SolicitudDetailPage) — Jesse Ilescas (`20d933a`)
+- Mostrar folio, asunto y estado legible en las notificaciones y ampliar el panel (NotificationCenter) — Jesse Ilescas (`ecd6139`)
+
 ## v1.9.0 — 2026-12-07 · MENOR
 
 - Agregar reapertura por Admin, cambio de proceso y extensión obligatoria en solicitudes (SolicitudDetailPage, SolicitudNewPage) — Jesse Ilescas (`6ccd4aa`)
