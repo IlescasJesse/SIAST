@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.11.0 — 2026-12-07 · MENOR
+
+- Agregar observadores de solicitud y menú de acciones en el detalle (SolicitudDetailPage) — Jesse Ilescas (`0428285`)
+- Agregar correo institucional al registro de honorarios (HonorariosPage) — Jesse Ilescas (`93def2c`)
+
 ## v1.10.0 — 2026-12-07 · MENOR
 
 - Pasar a Asignado al aceptar y permitir que el responsable de área atienda la solicitud (SolicitudDetailPage) — Jesse Ilescas (`20d933a`)
