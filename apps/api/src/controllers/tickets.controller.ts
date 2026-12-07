@@ -208,3 +208,55 @@ export const misPasos = async (req: AuthRequest, res: Response, next: NextFuncti
     next(err);
   }
 };
+
+export const cambiarProceso = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const ticket = await ticketsService.cambiarProceso(
+      parseId(req.params.id),
+      { subcategoria: req.body?.subcategoria, subTipo: req.body?.subTipo ?? null },
+      req.user!,
+    );
+    res.json({ ticket });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const reabrir = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const ticket = await ticketsService.reabrirTicket(
+      parseId(req.params.id),
+      { motivo: req.body?.motivo },
+      req.user!,
+    );
+    res.json({ ticket });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const procesos = async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    res.json({ data: await ticketsService.listarProcesosActivos() });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Datos mínimos del solicitante para el formulario de nueva solicitud (Mesa/Admin):
+// saber si ya tiene extensión registrada.
+export const solicitante = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const rfc = String(req.params.rfc ?? "")
+      .trim()
+      .toUpperCase();
+    const empleado = await ticketsService.obtenerSolicitante(rfc);
+    if (!empleado) {
+      res.status(404).json({ error: "No existe un empleado con ese RFC" });
+      return;
+    }
+    res.json(empleado);
+  } catch (err) {
+    next(err);
+  }
+};

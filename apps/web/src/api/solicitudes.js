@@ -48,3 +48,15 @@ export const asignarPaso = (ticketId, pasoId, tecnicoId) =>
   api
     .patch(`/api/solicitudes/${ticketId}/pasos/${pasoId}/asignar`, { tecnicoId })
     .then((r) => r.data);
+/** Cambia el proceso (subcategoría + tipo) de la solicitud. */
+export const cambiarProcesoSolicitud = (id, subcategoria, subTipo) =>
+  api.patch(`/api/solicitudes/${id}/proceso`, { subcategoria, subTipo }).then((r) => r.data);
+/** Reabre una solicitud resuelta por error (solo Administrador). */
+export const reabrirSolicitud = (id, motivo) =>
+  api.patch(`/api/solicitudes/${id}/reabrir`, { motivo }).then((r) => r.data);
+/** Procesos activos con sus pasos. */
+export const getProcesosActivos = () =>
+  api.get("/api/solicitudes/procesos").then((r) => r.data?.data ?? []);
+/** Datos del solicitante (extensión registrada) para Mesa/Admin. */
+export const getSolicitante = (rfc) =>
+  api.get(`/api/solicitudes/solicitante/${encodeURIComponent(rfc)}`).then((r) => r.data);

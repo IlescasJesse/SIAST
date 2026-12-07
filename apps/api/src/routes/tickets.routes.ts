@@ -22,6 +22,22 @@ router.get(
   ),
   ctrl.misPasos,
 );
+// Catálogo de procesos activos para cambiar el proceso desde el detalle — antes de "/:id".
+router.get(
+  "/procesos",
+  requireRol(
+    "ADMIN",
+    "MESA_AYUDA",
+    "RESPONSABLE_TI",
+    "RESPONSABLE_SISTEMAS",
+    "RESPONSABLE_REDES",
+    "RESPONSABLE_MANTENIMIENTO",
+    "RESPONSABLE_RECURSOS_MATERIALES",
+  ),
+  ctrl.procesos,
+);
+// Extensión registrada del solicitante (Mesa/Admin al crear por un empleado).
+router.get("/solicitante/:rfc", requireRol("MESA_AYUDA", "ADMIN"), ctrl.solicitante);
 // Detalle por folio legible (TEC-SIS-0023) — debe ir antes de "/:id".
 router.get("/folio/:folio", ctrl.obtenerPorFolio);
 // Descarga de un adjunto (valida alcance sobre su solicitud) — antes de "/:id".
@@ -72,6 +88,21 @@ router.patch(
   ctrl.reasignarArea,
 );
 router.patch(
+  "/:id/proceso",
+  requireRol(
+    "ADMIN",
+    "MESA_AYUDA",
+    "RESPONSABLE_TI",
+    "RESPONSABLE_SISTEMAS",
+    "RESPONSABLE_REDES",
+    "RESPONSABLE_MANTENIMIENTO",
+    "RESPONSABLE_RECURSOS_MATERIALES",
+  ),
+  ctrl.cambiarProceso,
+);
+// Reabrir una solicitud resuelta por error: solo Administrador.
+router.patch("/:id/reabrir", requireRol("ADMIN"), ctrl.reabrir);
+router.patch(
   "/:id/prioridad",
   requireRol(
     "ADMIN",
@@ -110,11 +141,7 @@ router.patch(
 );
 // Comentar: cualquier rol autenticado (staff, empleado y honorarios). El alcance lo
 // valida el servicio: solo se comenta en solicitudes que el usuario puede ver.
-router.post(
-  "/:id/comentarios",
-  subirAdjuntos,
-  ctrl.comentar,
-);
+router.post("/:id/comentarios", subirAdjuntos, ctrl.comentar);
 router.patch(
   "/:id/pasos/:pasoId/completar",
   requireRol(

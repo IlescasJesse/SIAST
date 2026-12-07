@@ -631,6 +631,21 @@ export const SUB_TIPO_CUENTAS = [
   { value: "SOPORTE_DOMINIO", label: "Soporte de dominio" },
 ];
 
+// Tipos de solicitud (subTipo) por subcategoría: definen qué proceso (ProcesoDefinicion)
+// aplica. Lo usan el formulario de nueva solicitud y el cambio de proceso en el detalle.
+export const SUB_TIPOS_POR_SUBCATEGORIA: Record<string, { value: string; label: string }[]> = {
+  EQUIPOS_DISPOSITIVOS: SUB_TIPO_EQUIPOS,
+  SISTEMAS_INSTITUCIONALES: SUB_TIPO_SISTEMAS,
+  RED_INTERNET: SUB_TIPO_RED,
+  CUENTAS_DOMINIO: SUB_TIPO_CUENTAS,
+};
+
+// Subcategorías donde el tipo es obligatorio (las demás admiten "General / Otro" = sin subTipo)
+export const SUBCATEGORIAS_SUBTIPO_OBLIGATORIO = [
+  "EQUIPOS_DISPOSITIVOS",
+  "SISTEMAS_INSTITUCIONALES",
+];
+
 // ============================================================
 // TIPOS DE RESPUESTA — MÉTRICAS
 // ============================================================

@@ -40,6 +40,9 @@ import {
   agregarComentario,
   completarPaso,
   asignarPaso,
+  cambiarProcesoSolicitud,
+  reabrirSolicitud,
+  getProcesosActivos,
 } from "../api/solicitudes.js";
 import { getTecnicos, getDisponibilidadTecnico } from "../api/catalogos.js";
 import { StatusChip } from "../components/common/StatusChip.jsx";
@@ -51,7 +54,25 @@ import { useAuthStore } from "../store/auth.js";
 import { useNotifStore } from "../store/notificaciones.js";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { LABEL_PISO, LABEL_SUBCATEGORIA, SUBCATEGORIAS_POR_CATEGORIA } from "@stf/shared";
+import {
+  LABEL_CATEGORIA,
+  LABEL_PISO,
+  LABEL_ROL,
+  LABEL_SUBCATEGORIA,
+  SUBCATEGORIAS_POR_CATEGORIA,
+  SUB_TIPOS_POR_SUBCATEGORIA,
+  SUBCATEGORIAS_SUBTIPO_OBLIGATORIO,
+} from "@stf/shared";
+
+/** "Subcategoría — Tipo" legible para un par subcategoria/subTipo. */
+function etiquetaProceso(subcategoria, subTipo) {
+  const sub = LABEL_SUBCATEGORIA[subcategoria] ?? subcategoria;
+  if (!subTipo) return sub;
+  const tipo =
+    (SUB_TIPOS_POR_SUBCATEGORIA[subcategoria] ?? []).find((t) => t.value === subTipo)?.label ??
+    subTipo;
+  return `${sub} — ${tipo}`;
+}
 
 const ROLES_RESPONSABLE_O_STAFF = [
   "ADMIN",
@@ -237,6 +258,14 @@ export const SolicitudDetailPage = () => {
   const [tecnicoSelPaso, setTecnicoSelPaso] = useState("");
   const [dialogReasignar, setDialogReasignar] = useState(false);
   const [subcategoriaSel, setSubcategoriaSel] = useState("");
+  // Cambiar proceso (subcategoría + tipo) cuando el solicitante eligió mal el asunto
+  const [dialogProceso, setDialogProceso] = useState(false);
+  const [procesos, setProcesos] = useState([]);
+  const [procesoSub, setProcesoSub] = useState("");
+  const [procesoTipo, setProcesoTipo] = useState("");
+  // Reabrir solicitud resuelta por error (solo Admin)
+  const [dialogReabrir, setDialogReabrir] = useState(false);
+  const [motivoReabrir, setMotivoReabrir] = useState("");
   // Admin / Mesa de Ayuda pueden dar la solicitud a un técnico de cualquier área
   // (casos aislados): lista completa aparte de la filtrada por categoría.
   const [tecnicosTodos, setTecnicosTodos] = useState([]);
@@ -343,6 +372,52 @@ export const SolicitudDetailPage = () => {
     } catch (err) {
       avisar({
         mensaje: err.response?.data?.error ?? "No se pudo reasignar la solicitud",
+        severidad: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const abrirDialogProceso = async () => {
+    setProcesoSub(solicitud.subcategoria);
+    setProcesoTipo(solicitud.subTipo ?? "");
+    setDialogProceso(true);
+    if (procesos.length === 0) {
+      try {
+        setProcesos(await getProcesosActivos());
+      } catch {
+        // Sin catálogo se puede cambiar igual; solo no se muestra la vista previa de pasos
+      }
+    }
+  };
+
+  const handleCambiarProceso = async () => {
+    setSaving(true);
+    try {
+      await cambiarProcesoSolicitud(id, procesoSub, procesoTipo || null);
+      setDialogProceso(false);
+      load();
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudo cambiar el proceso",
+        severidad: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReabrir = async () => {
+    setSaving(true);
+    try {
+      await reabrirSolicitud(id, motivoReabrir.trim());
+      setDialogReabrir(false);
+      setMotivoReabrir("");
+      load();
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudo reabrir la solicitud",
         severidad: "error",
       });
     } finally {
@@ -477,6 +552,20 @@ export const SolicitudDetailPage = () => {
       )
     : [];
   const tieneTecnico = Boolean(solicitud.tecnico);
+  // Opciones de tipo para la subcategoría elegida en "Cambiar proceso" ("" = General / Otro)
+  const opcionesTipo = procesoSub
+    ? [
+        ...(SUBCATEGORIAS_SUBTIPO_OBLIGATORIO.includes(procesoSub)
+          ? []
+          : [{ value: "", label: "General / Otro" }]),
+        ...(SUB_TIPOS_POR_SUBCATEGORIA[procesoSub] ?? []),
+      ]
+    : [];
+  const procesoDe = (sub, tipo) =>
+    procesos.find((p) => p.subcategoria === sub && (p.subTipo ?? "") === (tipo ?? ""));
+  const mismoProceso =
+    procesoSub === solicitud.subcategoria && (procesoTipo || "") === (solicitud.subTipo ?? "");
+  const tipoValido = !SUBCATEGORIAS_SUBTIPO_OBLIGATORIO.includes(procesoSub) || !!procesoTipo;
   const subcategoriasDisponibles = Object.values(SUBCATEGORIAS_POR_CATEGORIA)
     .flat()
     .filter((s) => s !== solicitud.subcategoria);
@@ -555,6 +644,32 @@ export const SolicitudDetailPage = () => {
               >
                 {solicitud.descripcion}
               </Typography>
+
+              {/* Proceso actual (subcategoría + tipo) y cambio si se eligió mal */}
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 1,
+                  flexWrap: "wrap",
+                  mb: 2,
+                }}
+              >
+                <Box>
+                  <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                    PROCESO
+                  </Typography>
+                  <Typography variant="body2">
+                    {etiquetaProceso(solicitud.subcategoria, solicitud.subTipo)}
+                  </Typography>
+                </Box>
+                {puedeTriage && !solicitudCerrada && (
+                  <Button size="small" variant="outlined" onClick={abrirDialogProceso}>
+                    Cambiar proceso
+                  </Button>
+                )}
+              </Box>
 
               {/* Capturas / documentos adjuntos al crear la solicitud */}
               <AdjuntosLista
@@ -944,6 +1059,18 @@ export const SolicitudDetailPage = () => {
                   ))}
                 </Box>
               )}
+              {/* Reabrir: solo Admin, para solicitudes resueltas por error */}
+              {user?.rol === "ADMIN" && solicitud.estado === "RESUELTO" && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="warning"
+                  onClick={() => setDialogReabrir(true)}
+                  sx={{ mb: 2 }}
+                >
+                  Reabrir solicitud
+                </Button>
+              )}
               {user?.rol === "EMPLEADO" && solicitud.estado === "ABIERTO" && (
                 <Button
                   size="small"
@@ -1211,6 +1338,165 @@ export const SolicitudDetailPage = () => {
           </Button>
           <Button variant="contained" onClick={handleAsignar} disabled={!tecnicoSel || saving}>
             {saving ? <CircularProgress size={18} /> : "Asignar"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog cambiar proceso */}
+      <Dialog open={dialogProceso} onClose={() => setDialogProceso(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Cambiar proceso</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            Actual: <strong>{etiquetaProceso(solicitud.subcategoria, solicitud.subTipo)}</strong>
+          </Typography>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Al cambiar el proceso la atención se reinicia: vuelve a «Abierto», se retira al técnico
+            y se generan los pasos del nuevo proceso. Si el nuevo proceso es de otra área, esa área
+            deberá aceptarla.
+          </Alert>
+          <FormControl fullWidth sx={{ mb: 2 }}>
+            <InputLabel>Subcategoría</InputLabel>
+            <Select
+              value={procesoSub}
+              label="Subcategoría"
+              onChange={(e) => {
+                const sub = e.target.value;
+                setProcesoSub(sub);
+                setProcesoTipo(
+                  SUBCATEGORIAS_SUBTIPO_OBLIGATORIO.includes(sub)
+                    ? (SUB_TIPOS_POR_SUBCATEGORIA[sub]?.[0]?.value ?? "")
+                    : "",
+                );
+              }}
+            >
+              {Object.entries(SUBCATEGORIAS_POR_CATEGORIA).flatMap(([cat, subs]) => [
+                <MenuItem key={cat} disabled sx={{ fontWeight: 700, opacity: "1 !important" }}>
+                  {LABEL_CATEGORIA[cat] ?? cat}
+                </MenuItem>,
+                ...subs.map((sub) => (
+                  <MenuItem key={sub} value={sub} sx={{ pl: 4 }}>
+                    {LABEL_SUBCATEGORIA[sub] ?? sub}
+                  </MenuItem>
+                )),
+              ])}
+            </Select>
+          </FormControl>
+
+          {/* Procesos disponibles de la subcategoría, con sus pasos visibles */}
+          <Typography variant="caption" color="text.secondary" fontWeight={700} display="block">
+            PROCESOS DISPONIBLES
+          </Typography>
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1, mt: 1 }}>
+            {(opcionesTipo.length > 0 ? opcionesTipo : [{ value: "", label: "General" }]).map(
+              (op) => {
+                const proc = procesoDe(procesoSub, op.value);
+                const conPasos = proc && proc.tipoFlujo !== "PENDIENTE" && proc.pasos?.length > 0;
+                const elegido = (procesoTipo || "") === op.value;
+                const esActual =
+                  procesoSub === solicitud.subcategoria && op.value === (solicitud.subTipo ?? "");
+                return (
+                  <Box
+                    key={op.value || "general"}
+                    onClick={() => setProcesoTipo(op.value)}
+                    sx={{
+                      p: 1.5,
+                      borderRadius: 1,
+                      border: "2px solid",
+                      borderColor: elegido ? "primary.main" : "divider",
+                      cursor: "pointer",
+                      "&:hover": { borderColor: elegido ? "primary.main" : "text.disabled" },
+                    }}
+                  >
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                      <Typography variant="body2" fontWeight={600}>
+                        {op.label}
+                      </Typography>
+                      {esActual && <Chip label="Actual" size="small" sx={{ height: 20 }} />}
+                    </Box>
+                    {proc?.nombre && (
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {proc.nombre}
+                        {proc.descripcion ? ` — ${proc.descripcion}` : ""}
+                      </Typography>
+                    )}
+                    {conPasos ? (
+                      <Box component="ol" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+                        {proc.pasos.map((paso) => (
+                          <Typography component="li" variant="caption" key={paso.id}>
+                            {paso.nombre}{" "}
+                            <Typography component="span" variant="caption" color="text.disabled">
+                              ({LABEL_ROL[paso.rolRequerido] ?? paso.rolRequerido})
+                            </Typography>
+                          </Typography>
+                        ))}
+                      </Box>
+                    ) : (
+                      <Typography variant="caption" color="text.disabled" display="block">
+                        Sin pasos definidos: se atiende asignando un técnico directamente.
+                      </Typography>
+                    )}
+                  </Box>
+                );
+              },
+            )}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialogProceso(false)}>Cancelar</Button>
+          <Button
+            variant="contained"
+            onClick={handleCambiarProceso}
+            disabled={!procesoSub || mismoProceso || !tipoValido || saving}
+          >
+            {saving ? <CircularProgress size={18} /> : "Cambiar proceso"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog reabrir solicitud (solo Admin) */}
+      <Dialog
+        open={dialogReabrir}
+        onClose={() => {
+          setDialogReabrir(false);
+          setMotivoReabrir("");
+        }}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Reabrir solicitud</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            La solicitud regresa al estado que tenía antes de marcarse como resuelta (o «En
+            progreso» si no se puede determinar) y se reabren los pasos pendientes.
+          </Typography>
+          <TextField
+            label="Motivo de la reapertura"
+            value={motivoReabrir}
+            onChange={(e) => setMotivoReabrir(e.target.value)}
+            fullWidth
+            multiline
+            minRows={2}
+            required
+            autoFocus
+            helperText="Queda registrado en el historial"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              setDialogReabrir(false);
+              setMotivoReabrir("");
+            }}
+          >
+            Cancelar
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={handleReabrir}
+            disabled={motivoReabrir.trim().length < 5 || saving}
+          >
+            {saving ? <CircularProgress size={18} /> : "Reabrir"}
           </Button>
         </DialogActions>
       </Dialog>

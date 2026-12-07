@@ -49,7 +49,13 @@ import ChairIcon from "@mui/icons-material/Chair";
 import DescriptionIcon from "@mui/icons-material/Description";
 import SearchIcon from "@mui/icons-material/Search";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import { createSolicitud, rutaSolicitud, subirAdjuntos } from "../api/solicitudes.js";
+import {
+  createSolicitud,
+  getSolicitante,
+  rutaSolicitud,
+  subirAdjuntos,
+} from "../api/solicitudes.js";
+import { getPerfil } from "../api/usuarios.js";
 import { useAdjuntos, AdjuntosSelector } from "../components/common/Adjuntos.jsx";
 import { avisar } from "../store/dialogs.js";
 import { getAreas } from "../api/catalogos.js";
@@ -199,6 +205,43 @@ export const SolicitudNewPage = () => {
     }
   }, []);
 
+  // Extensión del solicitante: si ya la tiene registrada se precarga; si no, es obligatoria.
+  // extensionRegistrada: undefined = aún no se sabe, null = no tiene, string = la que tiene.
+  const [extension, setExtension] = useState("");
+  const [extensionRegistrada, setExtensionRegistrada] = useState(undefined);
+
+  // Empleado: se consulta su perfil (el usuario en localStorage puede estar desactualizado)
+  useEffect(() => {
+    if (user?.rol !== "EMPLEADO") return;
+    getPerfil()
+      .then((p) => {
+        const ext = p?.extension?.trim() || null;
+        setExtensionRegistrada(ext);
+        setExtension(ext ?? "");
+      })
+      .catch(() => setExtensionRegistrada(null));
+  }, []);
+
+  // Mesa de Ayuda / Admin: al completar el RFC se consulta la extensión del solicitante
+  useEffect(() => {
+    if (user?.rol === "EMPLEADO") return;
+    const rfc = form.rfcSolicitante.trim();
+    setExtensionRegistrada(undefined);
+    if (rfc.length < 12) return;
+    let vigente = true;
+    getSolicitante(rfc)
+      .then((emp) => {
+        if (!vigente) return;
+        const ext = emp?.extension?.trim() || null;
+        setExtensionRegistrada(ext);
+        setExtension(ext ?? "");
+      })
+      .catch(() => vigente && setExtensionRegistrada(null));
+    return () => {
+      vigente = false;
+    };
+  }, [form.rfcSolicitante]);
+
   const set = (k, v) => setForm((prev) => ({ ...prev, [k]: v }));
 
   // Al cambiar subcategoría, limpiar los campos adicionales
@@ -310,6 +353,10 @@ export const SolicitudNewPage = () => {
       setError("Ingresa el RFC del empleado solicitante");
       return;
     }
+    if (!extension.trim()) {
+      setError("Ingresa la extensión telefónica del solicitante");
+      return;
+    }
     submittingRef.current = true;
     setLoading(true);
     try {
@@ -318,6 +365,7 @@ export const SolicitudNewPage = () => {
         ...form,
         recursosAdicionales,
         subTipo: form.subTipo || undefined,
+        extension: extension.trim(),
         disponibleDesde: dispDesde || undefined,
         disponibleHasta: dispHasta || undefined,
       });
@@ -420,6 +468,22 @@ export const SolicitudNewPage = () => {
                   helperText="RFC del empleado para quien se crea la solicitud"
                 />
               )}
+
+              <TextField
+                label="Extensión telefónica"
+                value={extension}
+                onChange={(e) => setExtension(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                fullWidth
+                required
+                inputProps={{ inputMode: "numeric", maxLength: 10 }}
+                helperText={
+                  extensionRegistrada
+                    ? "Extensión registrada en el perfil. Corrígela si ya no es la correcta."
+                    : extensionRegistrada === null
+                      ? "No hay extensión registrada: es obligatoria y se guardará en el perfil."
+                      : "Extensión donde se puede localizar al solicitante"
+                }
+              />
 
               <Autocomplete
                 options={OPCIONES_SUBCATEGORIA}

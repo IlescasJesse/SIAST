@@ -3,7 +3,14 @@ import { SubcategoriaTicket, CategoriaTicket } from "@prisma/client";
 import type { JwtPayload } from "../types/index.js";
 import * as notif from "./notificaciones.service.js";
 import { enviarNotifTicketCreado } from "./whatsapp.service.js";
-import { FOLIO_PREFIX, HoraSchema, MAX_TICKETS_ACTIVOS_EMPLEADO } from "@stf/shared";
+import {
+  FOLIO_PREFIX,
+  HoraSchema,
+  LABEL_SUBCATEGORIA,
+  MAX_TICKETS_ACTIVOS_EMPLEADO,
+  SUB_TIPOS_POR_SUBCATEGORIA,
+  SUBCATEGORIAS_SUBTIPO_OBLIGATORIO,
+} from "@stf/shared";
 import {
   esResponsable,
   esTecnico,
@@ -274,6 +281,7 @@ export const crearTicket = async (
     subTipo?: string; // subtipo dentro de EQUIPOS_DISPOSITIVOS
     disponibleDesde?: string | null; // "HH:mm" — horario en que se encuentra en su área
     disponibleHasta?: string | null;
+    extension?: string | null; // extensión telefónica del solicitante
   },
 ) => {
   // Validación en servidor: la API no depende de que el formulario web haya validado
@@ -304,6 +312,31 @@ export const crearTicket = async (
         { status: 403 },
       );
     }
+  }
+
+  // Extensión del solicitante: obligatoria si el empleado aún no la tiene registrada.
+  // Si se envía, se guarda en su perfil (así ya no se le vuelve a pedir).
+  const solicitante = await prisma.empleado.findUnique({
+    where: { rfc: empleadoRfc },
+    select: { extension: true },
+  });
+  if (!solicitante) {
+    throw Object.assign(new Error("No existe un empleado con ese RFC"), { status: 404 });
+  }
+  const extensionEnviada = body.extension?.toString().trim() || null;
+  if (extensionEnviada && !/^\d{1,10}$/.test(extensionEnviada)) {
+    throw Object.assign(new Error("La extensión debe tener solo números (máximo 10)"), {
+      status: 400,
+    });
+  }
+  if (!extensionEnviada && !solicitante.extension?.trim()) {
+    throw Object.assign(new Error("La extensión telefónica es obligatoria"), { status: 400 });
+  }
+  if (extensionEnviada && extensionEnviada !== solicitante.extension) {
+    await prisma.empleado.update({
+      where: { rfc: empleadoRfc },
+      data: { extension: extensionEnviada },
+    });
   }
 
   // Horario de disponibilidad (opcional): ambos o ninguno, "HH:mm", desde < hasta
@@ -618,22 +651,64 @@ export const aceptarTicket = async (id: number, user: JwtPayload) => {
 export const reasignarArea = async (id: number, nuevaSubcategoria: string, user: JwtPayload) => {
   const ticket = await prisma.ticket.findFirst({ where: { id, activo: true } });
   if (!ticket) throw Object.assign(new Error("Solicitud no encontrada"), { status: 404 });
+  if (nuevaSubcategoria === ticket.subcategoria) {
+    throw Object.assign(new Error("El ticket ya pertenece a esa subcategoría"), { status: 400 });
+  }
+  return cambiarProceso(id, { subcategoria: nuevaSubcategoria, subTipo: null }, user);
+};
+
+// Catálogo de procesos activos (con sus pasos) para elegir el correcto en el detalle
+// de la solicitud. Lectura para el staff que puede cambiar el proceso.
+export const listarProcesosActivos = async () =>
+  prisma.procesoDefinicion.findMany({
+    where: { activo: true },
+    include: { pasos: { orderBy: { orden: "asc" } } },
+    orderBy: [{ subcategoria: "asc" }, { subTipo: "asc" }],
+  });
+
+/**
+ * Cambia el proceso de la solicitud (subcategoría + tipo) cuando el solicitante eligió
+ * mal el asunto. El proceso anterior ya no aplica: se retira al técnico, se regeneran los
+ * pasos del nuevo proceso y vuelve a ABIERTO. Si la nueva subcategoría es de otra área de
+ * soporte, además pasa otra vez por triage (aceptación); si es de la misma, conserva la
+ * aceptación. Se permite N veces en cualquier etapa activa.
+ */
+export const cambiarProceso = async (
+  id: number,
+  body: { subcategoria: string; subTipo?: string | null },
+  user: JwtPayload,
+) => {
+  const ticket = await prisma.ticket.findFirst({ where: { id, activo: true } });
+  if (!ticket) throw Object.assign(new Error("Solicitud no encontrada"), { status: 404 });
+
+  const nuevaSubcategoria = (body.subcategoria ?? "").toString().trim();
+  const nuevoSubTipo = body.subTipo?.toString().trim() || null;
 
   if (!SUBCATEGORIAS_VALIDAS.has(nuevaSubcategoria as SubcategoriaTicket)) {
     throw Object.assign(new Error(`Subcategoría inválida: "${nuevaSubcategoria}"`), {
       status: 400,
     });
   }
-  if (nuevaSubcategoria === ticket.subcategoria) {
-    throw Object.assign(new Error("El ticket ya pertenece a esa subcategoría"), { status: 400 });
-  }
-
-  // Regla de negocio: la reasignación de área se permite N veces y en cualquier etapa
-  // activa (ABIERTO / ASIGNADO / EN_PROGRESO). Solo se bloquea en estados finales.
-  if (ESTADOS_FINALES.includes(ticket.estado)) {
-    throw Object.assign(new Error(`No se puede reasignar una solicitud ${ticket.estado}`), {
+  const subTiposValidos = SUB_TIPOS_POR_SUBCATEGORIA[nuevaSubcategoria] ?? [];
+  if (nuevoSubTipo && !subTiposValidos.some((t) => t.value === nuevoSubTipo)) {
+    throw Object.assign(new Error(`Tipo de solicitud inválido para esa subcategoría`), {
       status: 400,
     });
+  }
+  if (!nuevoSubTipo && SUBCATEGORIAS_SUBTIPO_OBLIGATORIO.includes(nuevaSubcategoria)) {
+    throw Object.assign(new Error("Selecciona el tipo de solicitud"), { status: 400 });
+  }
+  if (nuevaSubcategoria === ticket.subcategoria && nuevoSubTipo === (ticket.subTipo ?? null)) {
+    throw Object.assign(new Error("La solicitud ya tiene ese proceso"), { status: 400 });
+  }
+
+  // Regla de negocio: se permite N veces y en cualquier etapa activa
+  // (ABIERTO / ASIGNADO / EN_PROGRESO). Solo se bloquea en estados finales.
+  if (ESTADOS_FINALES.includes(ticket.estado)) {
+    throw Object.assign(
+      new Error(`No se puede cambiar el proceso de una solicitud ${ticket.estado}`),
+      { status: 400 },
+    );
   }
 
   await verificarAccesoAreaTicket(ticket.subcategoria, user);
@@ -659,19 +734,22 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
       { status: 400 },
     );
   }
+  const cambiaDeArea = areaAnterior?.id !== areaNueva.id;
 
   // Técnicos que estaban atendiendo (asignación directa o paso en curso): se retiran,
-  // la nueva área decide a quién asignarla tras aceptarla.
+  // el área decide de nuevo a quién asignarla.
   const pasosEnCurso = await prisma.pasoTicket.findMany({
     where: { ticketId: id, estado: "EN_PROGRESO", tecnicoId: { not: null } },
     select: { tecnicoId: true },
   });
   const tecnicosRelevados = [
-    ...(ticket.tecnicoId ? [ticket.tecnicoId] : []),
-    ...pasosEnCurso.map((p) => p.tecnicoId!),
+    ...new Set([
+      ...(ticket.tecnicoId ? [ticket.tecnicoId] : []),
+      ...pasosEnCurso.map((p) => p.tecnicoId!),
+    ]),
   ];
 
-  // Los pasos generados por el proceso anterior ya no aplican al nuevo área/subcategoría
+  // Los pasos generados por el proceso anterior ya no aplican
   await prisma.pasoTicket.deleteMany({ where: { ticketId: id } });
 
   await prisma.ticket.update({
@@ -679,12 +757,9 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
     data: {
       categoria: nuevaCategoria as never,
       subcategoria: nuevaSubcategoria as never,
-      // El subTipo original era específico de la subcategoría anterior — ya no aplica
-      subTipo: null,
-      // La nueva área también debe pasar por triage
-      aceptadoPorId: null,
-      aceptadoEn: null,
-      // Vuelve a la bandeja de la nueva área sin técnico
+      subTipo: nuevoSubTipo,
+      // Otra área: también debe pasar por triage. Misma área: conserva la aceptación.
+      ...(cambiaDeArea ? { aceptadoPorId: null, aceptadoEn: null } : {}),
       estado: "ABIERTO",
       tecnicoId: null,
       fechaAsignacion: null,
@@ -692,10 +767,21 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
     },
   });
 
-  // Regenerar pasos del flujo según el proceso de la nueva subcategoría (si aplica)
-  await generarPasosParaTicket(id, nuevaCategoria, nuevaSubcategoria, null);
+  // Regenerar pasos del flujo según el nuevo proceso (si aplica)
+  await generarPasosParaTicket(id, nuevaCategoria, nuevaSubcategoria, nuevoSubTipo);
 
   const updated = await prisma.ticket.findUniqueOrThrow({ where: { id }, include: ticketInclude });
+
+  const etiqueta = (sub: string, tipo: string | null) => {
+    const tipoLabel = tipo
+      ? ((SUB_TIPOS_POR_SUBCATEGORIA[sub] ?? []).find((t) => t.value === tipo)?.label ?? tipo)
+      : null;
+    const subLabel = LABEL_SUBCATEGORIA[sub as keyof typeof LABEL_SUBCATEGORIA] ?? sub;
+    return tipoLabel ? `${subLabel} — ${tipoLabel}` : subLabel;
+  };
+  const textoCambio = cambiaDeArea
+    ? `Reasignado de ${areaAnterior?.nombre ?? ticket.subcategoria} a ${areaNueva.nombre}`
+    : "Proceso cambiado";
 
   await prisma.historialTicket.create({
     data: {
@@ -704,7 +790,8 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
       estadoNuevo: "ABIERTO",
       usuarioId: user.id,
       comentario:
-        `Reasignado de ${areaAnterior?.nombre ?? ticket.subcategoria} a ${areaNueva.nombre} por ${user.nombre}` +
+        `${textoCambio} (${etiqueta(ticket.subcategoria, ticket.subTipo ?? null)} → ` +
+        `${etiqueta(nuevaSubcategoria, nuevoSubTipo)}) por ${user.nombre}` +
         (tecnicosRelevados.length > 0 ? " — se retiró al técnico asignado" : ""),
     },
   });
@@ -714,17 +801,108 @@ export const reasignarArea = async (id: number, nuevaSubcategoria: string, user:
       ticketId: id,
       asunto: ticket.asunto,
       tecnicoIds: tecnicosRelevados,
-      motivo: `fue reasignada al área ${areaNueva.nombre} por ${user.nombre}`,
+      motivo: cambiaDeArea
+        ? `fue reasignada al área ${areaNueva.nombre} por ${user.nombre}`
+        : `cambió de proceso por ${user.nombre}`,
     });
   }
 
-  await notif.emitirTicketReasignado({
+  if (cambiaDeArea) {
+    await notif.emitirTicketReasignado({
+      ticketId: id,
+      asunto: ticket.asunto,
+      empleadoRfc: ticket.empleadoRfc,
+      areaAnteriorNombre: areaAnterior?.nombre ?? ticket.subcategoria,
+      areaNuevaNombre: areaNueva.nombre,
+      reasignadoPorNombre: user.nombre,
+    });
+  }
+
+  return updated;
+};
+
+/**
+ * Reabre una solicitud RESUELTA por error. Solo ADMIN. Vuelve al último estado que tenía
+ * antes de resolverse (según el historial); si no se puede saber, a EN_PROGRESO.
+ * Los pasos que se cerraron como OMITIDO al resolver se reabren; si se resolvió al
+ * completar el último paso, ese paso vuelve a EN_PROGRESO para que el técnico lo cierre.
+ */
+export const reabrirTicket = async (id: number, body: { motivo?: string }, user: JwtPayload) => {
+  if (user.rol !== "ADMIN") {
+    throw Object.assign(new Error("Solo un Administrador puede reabrir una solicitud"), {
+      status: 403,
+    });
+  }
+  const motivo = body.motivo?.toString().trim() ?? "";
+  if (motivo.length < 5) {
+    throw Object.assign(new Error("Indica el motivo de la reapertura"), { status: 400 });
+  }
+
+  const ticket = await prisma.ticket.findFirst({ where: { id, activo: true } });
+  if (!ticket) throw Object.assign(new Error("Solicitud no encontrada"), { status: 404 });
+  if (ticket.estado !== "RESUELTO") {
+    throw Object.assign(new Error("Solo se pueden reabrir solicitudes resueltas"), {
+      status: 400,
+    });
+  }
+
+  const ultimaResolucion = await prisma.historialTicket.findFirst({
+    where: { ticketId: id, estadoNuevo: "RESUELTO" },
+    orderBy: { id: "desc" },
+  });
+  const anterior = ultimaResolucion?.estadoAnterior;
+  const estadoRestaurado =
+    anterior && !ESTADOS_FINALES.includes(anterior) ? anterior : "EN_PROGRESO";
+
+  // Pasos: reabrir los OMITIDO (en curso si ya tenían técnico); si no había omitidos y
+  // todos quedaron completados, reabrir el último completado.
+  const pasos = await prisma.pasoTicket.findMany({ where: { ticketId: id } });
+  const omitidos = pasos.filter((p) => p.estado === PASO_OMITIDO);
+  if (omitidos.length > 0) {
+    for (const p of omitidos) {
+      await prisma.pasoTicket.update({
+        where: { id: p.id },
+        data: { estado: p.tecnicoId ? "EN_PROGRESO" : "PENDIENTE", notas: null },
+      });
+    }
+  } else if (pasos.length > 0) {
+    const ultimo = [...pasos]
+      .filter((p) => p.estado === "COMPLETADO")
+      .sort((a, b) => b.orden - a.orden)[0];
+    if (ultimo) {
+      await prisma.pasoTicket.update({
+        where: { id: ultimo.id },
+        data: { estado: "EN_PROGRESO", completadoAt: null },
+      });
+    }
+  }
+
+  // ABIERTO no lleva técnico: si al resolver directo se puso a quien resolvió, se quita.
+  const sinTecnico =
+    estadoRestaurado === "ABIERTO" ? { tecnicoId: null, fechaAsignacion: null } : {};
+
+  const updated = await prisma.ticket.update({
+    where: { id },
+    data: { estado: estadoRestaurado as never, fechaResolucion: null, ...sinTecnico },
+    include: ticketInclude,
+  });
+
+  await prisma.historialTicket.create({
+    data: {
+      ticketId: id,
+      estadoAnterior: "RESUELTO",
+      estadoNuevo: estadoRestaurado as never,
+      usuarioId: user.id,
+      comentario: `Reabierta por ${user.nombre}: ${motivo}`,
+    },
+  });
+
+  await notif.emitirCambioEstado({
     ticketId: id,
-    asunto: ticket.asunto,
+    estadoAnterior: "RESUELTO",
+    estadoNuevo: estadoRestaurado,
     empleadoRfc: ticket.empleadoRfc,
-    areaAnteriorNombre: areaAnterior?.nombre ?? ticket.subcategoria,
-    areaNuevaNombre: areaNueva.nombre,
-    reasignadoPorNombre: user.nombre,
+    tecnicoId: updated.tecnicoId ?? undefined,
   });
 
   return updated;
@@ -1370,3 +1548,9 @@ export const obtenerMisPasos = async (user: JwtPayload) => {
     orderBy: { createdAt: "asc" },
   });
 };
+
+export const obtenerSolicitante = async (rfc: string) =>
+  prisma.empleado.findFirst({
+    where: { rfc, activo: true },
+    select: { rfc: true, nombreCompleto: true, extension: true },
+  });
