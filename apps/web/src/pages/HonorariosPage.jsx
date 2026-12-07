@@ -27,6 +27,7 @@ import { MAX_TICKETS_ACTIVOS_EMPLEADO } from "@stf/shared";
 
 const RFC_REGEX = /^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DOMINIO_INSTITUCIONAL = "@finanzasoaxaca.gob.mx";
 
 const FORM_VACIO = {
   rfc: "",
@@ -34,6 +35,7 @@ const FORM_VACIO = {
   apellidos: "",
   telefono: "",
   emailPersonal: "",
+  correoInstitucional: "",
   extension: "",
   observaciones: "",
   areaId: null,
@@ -67,14 +69,18 @@ export const HonorariosPage = () => {
   const rfcUp = form.rfc.trim().toUpperCase();
   const telOk = !form.telefono.trim() || /^\d{10}$/.test(form.telefono.trim());
   const emailOk = !form.emailPersonal.trim() || EMAIL_REGEX.test(form.emailPersonal.trim());
+  const correoInst = form.correoInstitucional.trim().toLowerCase();
+  const correoInstOk =
+    !correoInst || (EMAIL_REGEX.test(correoInst) && correoInst.endsWith(DOMINIO_INSTITUCIONAL));
   const puedeGuardar =
     RFC_REGEX.test(rfcUp) &&
     form.nombre.trim() &&
     form.apellidos.trim() &&
     form.areaId &&
-    (form.telefono.trim() || form.emailPersonal.trim()) &&
+    (form.telefono.trim() || form.emailPersonal.trim() || correoInst) &&
     telOk &&
-    emailOk;
+    emailOk &&
+    correoInstOk;
 
   const areaSel = useMemo(
     () => areas.find((a) => a.id === form.areaId) ?? null,
@@ -92,6 +98,7 @@ export const HonorariosPage = () => {
         apellidos: form.apellidos.trim(),
         telefono: form.telefono.trim() || undefined,
         emailPersonal: form.emailPersonal.trim() || undefined,
+        correoInstitucional: correoInst || undefined,
         extension: form.extension.trim() || undefined,
         observaciones: form.observaciones.trim() || undefined,
         areaId: form.areaId,
@@ -186,10 +193,27 @@ export const HonorariosPage = () => {
                       value={form.emailPersonal}
                       onChange={(e) => set("emailPersonal", e.target.value)}
                       error={!emailOk}
-                      helperText={!emailOk ? "Correo inválido" : "Requerido si no hay teléfono"}
+                      helperText={
+                        !emailOk
+                          ? "Correo inválido"
+                          : "Requerido si no hay teléfono ni correo institucional"
+                      }
                       fullWidth
                     />
                   </Stack>
+                  <TextField
+                    label="Correo institucional"
+                    type="email"
+                    value={form.correoInstitucional}
+                    onChange={(e) => set("correoInstitucional", e.target.value)}
+                    error={!correoInstOk}
+                    helperText={
+                      !correoInstOk
+                        ? `Debe terminar en ${DOMINIO_INSTITUCIONAL}`
+                        : `Opcional · nombre${DOMINIO_INSTITUCIONAL}`
+                    }
+                    fullWidth
+                  />
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                     <TextField
                       label="Extensión"
@@ -274,7 +298,14 @@ export const HonorariosPage = () => {
                       <TableCell>{h.nombreCompleto}</TableCell>
                       <TableCell>{h.rfc}</TableCell>
                       <TableCell>
-                        {h.telefono || h.emailPersonal || h.correoInstitucional || "—"}
+                        {[h.telefono, h.correoInstitucional, h.emailPersonal]
+                          .filter(Boolean)
+                          .map((c) => (
+                            <Typography key={c} variant="body2" sx={{ overflowWrap: "anywhere" }}>
+                              {c}
+                            </Typography>
+                          ))}
+                        {!h.telefono && !h.correoInstitucional && !h.emailPersonal && "—"}
                         {h.extension && (
                           <Typography variant="caption" color="text.secondary" display="block">
                             Ext. {h.extension}

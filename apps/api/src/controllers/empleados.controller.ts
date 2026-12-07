@@ -79,6 +79,7 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
       apellidos,
       telefono,
       emailPersonal,
+      correoInstitucional,
       areaId,
       puesto,
       extension,
@@ -89,6 +90,7 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
       apellidos?: string;
       telefono?: string;
       emailPersonal?: string;
+      correoInstitucional?: string;
       areaId?: string;
       puesto?: string;
       extension?: string;
@@ -106,8 +108,16 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
     }
     const tel = telefono?.trim() || null;
     const email = emailPersonal?.trim().toLowerCase() || null;
+    const correoInst = correoInstitucional?.trim().toLowerCase() || null;
+    if (
+      correoInst &&
+      !(EMAIL_REGEX.test(correoInst) && correoInst.endsWith("@finanzasoaxaca.gob.mx"))
+    ) {
+      res.status(400).json({ error: "El correo institucional debe ser @finanzasoaxaca.gob.mx" });
+      return;
+    }
     // Sin teléfono ni correo no hay canal para el OTP de acceso.
-    if (!tel && !email) {
+    if (!tel && !email && !correoInst) {
       res.status(400).json({ error: "Captura un teléfono o un correo para el acceso por OTP" });
       return;
     }
@@ -156,6 +166,7 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
         nombreCompleto: `${nom} ${ape}`,
         telefono: tel,
         emailPersonal: email,
+        correoInstitucional: correoInst,
         puesto: puesto?.trim() || "Honorarios",
         extension: ext,
         observaciones: obs,
@@ -175,6 +186,7 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
       nombreCompleto: empleado.nombreCompleto,
       telefono: empleado.telefono,
       emailPersonal: empleado.emailPersonal,
+      correoInstitucional: empleado.correoInstitucional,
       extension: empleado.extension,
       observaciones: empleado.observaciones,
       area: empleado.area.label,
