@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.12.1 — 2026-12-07 · ARREGLO
+
+- Permitir corregir el RFC de un honorario sin solicitudes (HonorariosPage) — Jesse Ilescas (`9e5d8e8`)
+
 ## v1.12.0 — 2026-12-07 · MENOR
 
 - Agregar buscador y edición de registros en la tabla de honorarios (HonorariosPage) — Jesse Ilescas (`9c40977`)
