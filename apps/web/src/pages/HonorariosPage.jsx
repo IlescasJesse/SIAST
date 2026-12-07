@@ -18,10 +18,21 @@ import {
   Divider,
   Stack,
   Grid,
+  IconButton,
+  InputAdornment,
+  Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  FormControlLabel,
+  Switch,
 } from "@mui/material";
+import SearchIcon from "@mui/icons-material/Search";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import { BuildingViewer } from "../components/Building3D/BuildingViewer.jsx";
 import { getAreas } from "../api/catalogos.js";
-import { getHonorarios, createHonorarios } from "../api/empleados.js";
+import { getHonorarios, createHonorarios, updateHonorarios } from "../api/empleados.js";
 import { avisar } from "../store/dialogs.js";
 import { MAX_TICKETS_ACTIVOS_EMPLEADO } from "@stf/shared";
 
@@ -39,6 +50,14 @@ const FORM_VACIO = {
   areaId: null,
 };
 
+// Quita acentos y pasa a minúsculas para que el buscador no dependa de ellos
+const normalizar = (t) =>
+  (t ?? "")
+    .toString()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
 // Registro de personal por honorarios (invitados) — feedback staff P4-12.
 // Solo ADMIN y Mesa de Ayuda. El honorario se autentica por RFC e interactúa
 // igual que un empleado normal (máx. MAX_TICKETS_ACTIVOS_EMPLEADO tickets activos, @stf/shared).
@@ -48,6 +67,9 @@ export const HonorariosPage = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(FORM_VACIO);
+  const [busqueda, setBusqueda] = useState("");
+  // Edición: copia del registro que se está editando (null = ventana cerrada)
+  const [edit, setEdit] = useState(null);
 
   const cargar = () => {
     setLoading(true);
@@ -80,6 +102,78 @@ export const HonorariosPage = () => {
     () => areas.find((a) => a.id === form.areaId) ?? null,
     [areas, form.areaId],
   );
+
+  const filtrados = useMemo(() => {
+    const q = normalizar(busqueda.trim());
+    if (!q) return lista;
+    return lista.filter((h) =>
+      [
+        h.nombreCompleto,
+        h.rfc,
+        h.telefono,
+        h.emailPersonal,
+        h.correoInstitucional,
+        h.extension,
+        h.area,
+        h.observaciones,
+      ].some((v) => normalizar(v).includes(q)),
+    );
+  }, [lista, busqueda]);
+
+  const abrirEdicion = (h) => {
+    // Registros viejos pueden no traer nombre/apellidos separados: se parte el completo
+    const partes = (h.nombreCompleto ?? "").split(" ");
+    setEdit({
+      id: h.id,
+      rfc: h.rfc,
+      nombre: h.nombre ?? partes.slice(0, 1).join(" "),
+      apellidos: h.apellidos ?? partes.slice(1).join(" "),
+      telefono: h.telefono ?? "",
+      emailPersonal: h.emailPersonal ?? "",
+      extension: h.extension ?? "",
+      observaciones: h.observaciones ?? "",
+      areaId: h.areaId ?? null,
+      activo: h.activo !== false,
+    });
+  };
+  const setE = (k, v) => setEdit((f) => ({ ...f, [k]: v }));
+  const editTelOk = !edit?.telefono.trim() || /^\d{10}$/.test(edit.telefono.trim());
+  const editEmailOk = !edit?.emailPersonal.trim() || EMAIL_REGEX.test(edit.emailPersonal.trim());
+  const puedeGuardarEdicion =
+    edit &&
+    edit.nombre.trim() &&
+    edit.apellidos.trim() &&
+    edit.areaId &&
+    (edit.telefono.trim() || edit.emailPersonal.trim()) &&
+    editTelOk &&
+    editEmailOk;
+
+  const handleGuardarEdicion = async () => {
+    if (!puedeGuardarEdicion) return;
+    setSaving(true);
+    try {
+      const actualizado = await updateHonorarios(edit.id, {
+        nombre: edit.nombre.trim(),
+        apellidos: edit.apellidos.trim(),
+        telefono: edit.telefono.trim() || null,
+        emailPersonal: edit.emailPersonal.trim() || null,
+        extension: edit.extension.trim() || null,
+        observaciones: edit.observaciones.trim() || null,
+        areaId: edit.areaId,
+        activo: edit.activo,
+      });
+      setLista((l) => l.map((h) => (h.id === actualizado.id ? actualizado : h)));
+      setEdit(null);
+      avisar({ mensaje: "Cambios guardados", severidad: "success" });
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudieron guardar los cambios",
+        severidad: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleGuardar = async (e) => {
     e.preventDefault();
@@ -243,9 +337,35 @@ export const HonorariosPage = () => {
 
       <Card>
         <CardContent>
-          <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-            Registrados ({lista.length})
-          </Typography>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 2,
+              flexWrap: "wrap",
+              mb: 1,
+            }}
+          >
+            <Typography variant="subtitle1" fontWeight={600}>
+              Registrados (
+              {busqueda.trim() ? `${filtrados.length} de ${lista.length}` : lista.length})
+            </Typography>
+            <TextField
+              size="small"
+              placeholder="Buscar por nombre, RFC, teléfono, correo, área…"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              sx={{ width: { xs: "100%", sm: 380 } }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              }}
+            />
+          </Box>
           <Divider sx={{ mb: 1 }} />
           {loading ? (
             <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
@@ -267,11 +387,21 @@ export const HonorariosPage = () => {
                     <TableCell>Ubicación</TableCell>
                     <TableCell>Observaciones</TableCell>
                     <TableCell>Estado</TableCell>
+                    <TableCell align="right" />
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {lista.map((h) => (
-                    <TableRow key={h.id}>
+                  {filtrados.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={8}>
+                        <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
+                          Sin resultados para «{busqueda}».
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {filtrados.map((h) => (
+                    <TableRow key={h.id} hover sx={{ opacity: h.activo === false ? 0.6 : 1 }}>
                       <TableCell>{h.nombreCompleto}</TableCell>
                       <TableCell>{h.rfc}</TableCell>
                       <TableCell>
@@ -290,12 +420,23 @@ export const HonorariosPage = () => {
                         {h.observaciones || "—"}
                       </TableCell>
                       <TableCell>
-                        <Chip
-                          size="small"
-                          label={h.perfilCompleto ? "Perfil completo" : "Primer acceso pendiente"}
-                          color={h.perfilCompleto ? "success" : "default"}
-                          variant={h.perfilCompleto ? "filled" : "outlined"}
-                        />
+                        {h.activo === false ? (
+                          <Chip size="small" label="Inactivo" color="error" variant="outlined" />
+                        ) : (
+                          <Chip
+                            size="small"
+                            label={h.perfilCompleto ? "Perfil completo" : "Primer acceso pendiente"}
+                            color={h.perfilCompleto ? "success" : "default"}
+                            variant={h.perfilCompleto ? "filled" : "outlined"}
+                          />
+                        )}
+                      </TableCell>
+                      <TableCell align="right">
+                        <Tooltip title="Editar">
+                          <IconButton size="small" onClick={() => abrirEdicion(h)}>
+                            <EditOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -305,6 +446,103 @@ export const HonorariosPage = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* Edición de un honorario (el RFC no se cambia: es su acceso) */}
+      <Dialog open={Boolean(edit)} onClose={() => setEdit(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>Editar honorario</DialogTitle>
+        {edit && (
+          <DialogContent>
+            <Stack spacing={2} sx={{ mt: 1 }}>
+              <TextField label="RFC" value={edit.rfc} disabled helperText="No se puede cambiar" />
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  label="Nombre(s)"
+                  value={edit.nombre}
+                  onChange={(e) => setE("nombre", e.target.value)}
+                  fullWidth
+                />
+                <TextField
+                  label="Apellidos"
+                  value={edit.apellidos}
+                  onChange={(e) => setE("apellidos", e.target.value)}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  label="Teléfono (WhatsApp)"
+                  value={edit.telefono}
+                  onChange={(e) => setE("telefono", e.target.value.replace(/\D/g, "").slice(0, 10))}
+                  error={!editTelOk}
+                  helperText={!editTelOk ? "10 dígitos" : " "}
+                  fullWidth
+                />
+                <TextField
+                  label="Correo institucional"
+                  type="email"
+                  value={edit.emailPersonal}
+                  onChange={(e) => setE("emailPersonal", e.target.value)}
+                  error={!editEmailOk}
+                  helperText={!editEmailOk ? "Correo inválido" : "Requerido si no hay teléfono"}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  label="Extensión"
+                  value={edit.extension}
+                  onChange={(e) =>
+                    setE("extension", e.target.value.replace(/\D/g, "").slice(0, 10))
+                  }
+                  sx={{ width: { xs: "100%", sm: 200 }, flexShrink: 0 }}
+                />
+                <Autocomplete
+                  options={areas}
+                  value={areas.find((a) => a.id === edit.areaId) ?? null}
+                  onChange={(_e, v) => setE("areaId", v?.id ?? null)}
+                  getOptionLabel={(a) => a.label ?? ""}
+                  isOptionEqualToValue={(a, b) => a.id === b.id}
+                  sx={{ width: "100%" }}
+                  renderInput={(params) => <TextField {...params} label="Ubicación" />}
+                />
+              </Stack>
+              <TextField
+                label="Observaciones"
+                value={edit.observaciones}
+                onChange={(e) => setE("observaciones", e.target.value.slice(0, 500))}
+                helperText={`${edit.observaciones.length}/500`}
+                multiline
+                minRows={2}
+                maxRows={5}
+                fullWidth
+              />
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={edit.activo}
+                    onChange={(e) => setE("activo", e.target.checked)}
+                  />
+                }
+                label={
+                  edit.activo
+                    ? "Activo (puede iniciar sesión)"
+                    : "Inactivo (no puede iniciar sesión)"
+                }
+              />
+            </Stack>
+          </DialogContent>
+        )}
+        <DialogActions>
+          <Button onClick={() => setEdit(null)}>Cancelar</Button>
+          <Button
+            variant="contained"
+            onClick={handleGuardarEdicion}
+            disabled={!puedeGuardarEdicion || saving}
+          >
+            {saving ? <CircularProgress size={18} color="inherit" /> : "Guardar cambios"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

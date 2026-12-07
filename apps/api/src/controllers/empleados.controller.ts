@@ -54,6 +54,8 @@ export const listarHonorarios = async (_req: Request, res: Response, next: NextF
       empleados.map((e) => ({
         id: e.id,
         rfc: e.rfc,
+        nombre: e.nombre,
+        apellidos: e.apellidos,
         nombreCompleto: e.nombreCompleto,
         telefono: e.telefono,
         correoInstitucional: e.correoInstitucional,
@@ -181,6 +183,116 @@ export const crearHonorarios = async (req: Request, res: Response, next: NextFun
       areaId: empleado.areaId,
       activo: empleado.activo,
       perfilCompleto: empleado.perfilCompleto,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Edición de un honorario (ADMIN / Mesa de Ayuda). El RFC no se edita: es su
+// identidad para iniciar sesión. Solo aplica a registros esHonorarios (los del SIRH
+// los mantiene la sincronización).
+export const actualizarHonorarios = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Id inválido" });
+      return;
+    }
+    const actual = await prisma.empleado.findFirst({ where: { id, esHonorarios: true } });
+    if (!actual) {
+      res.status(404).json({ error: "Honorario no encontrado" });
+      return;
+    }
+    const b = req.body as {
+      nombre?: string;
+      apellidos?: string;
+      telefono?: string | null;
+      emailPersonal?: string | null;
+      extension?: string | null;
+      observaciones?: string | null;
+      areaId?: string;
+      activo?: boolean;
+    };
+
+    const nom = (b.nombre ?? actual.nombre).trim();
+    const ape = (b.apellidos ?? actual.apellidos).trim();
+    if (!nom || !ape) {
+      res.status(400).json({ error: "Nombre y apellidos son obligatorios" });
+      return;
+    }
+    const tel = b.telefono === undefined ? actual.telefono : b.telefono?.trim() || null;
+    const email =
+      b.emailPersonal === undefined
+        ? actual.emailPersonal
+        : b.emailPersonal?.trim().toLowerCase() || null;
+    if (!tel && !email && !actual.correoInstitucional) {
+      res.status(400).json({ error: "Captura un teléfono o un correo para el acceso por OTP" });
+      return;
+    }
+    if (tel && !/^\d{10}$/.test(tel)) {
+      res.status(400).json({ error: "El teléfono debe tener 10 dígitos" });
+      return;
+    }
+    if (email && !EMAIL_REGEX.test(email)) {
+      res.status(400).json({ error: "Correo inválido" });
+      return;
+    }
+    const ext = b.extension === undefined ? actual.extension : b.extension?.trim() || null;
+    if (ext && !/^\d{1,10}$/.test(ext)) {
+      res.status(400).json({ error: "La extensión debe tener solo dígitos (máx. 10)" });
+      return;
+    }
+    const obs =
+      b.observaciones === undefined ? actual.observaciones : b.observaciones?.trim() || null;
+    if (obs && obs.length > 500) {
+      res.status(400).json({ error: "Las observaciones no pueden pasar de 500 caracteres" });
+      return;
+    }
+    let areaId = actual.areaId;
+    let piso = actual.piso;
+    if (b.areaId && b.areaId !== actual.areaId) {
+      const area = await prisma.areaEdificio.findUnique({ where: { id: b.areaId } });
+      if (!area) {
+        res.status(400).json({ error: "Ubicación inválida" });
+        return;
+      }
+      areaId = area.id;
+      piso = area.piso;
+    }
+
+    const e = await prisma.empleado.update({
+      where: { id },
+      data: {
+        nombre: nom,
+        apellidos: ape,
+        nombreCompleto: `${nom} ${ape}`,
+        telefono: tel,
+        emailPersonal: email,
+        extension: ext,
+        observaciones: obs,
+        areaId,
+        piso,
+        ...(typeof b.activo === "boolean" ? { activo: b.activo } : {}),
+      },
+      include: { area: true },
+    });
+
+    res.json({
+      id: e.id,
+      rfc: e.rfc,
+      nombre: e.nombre,
+      apellidos: e.apellidos,
+      nombreCompleto: e.nombreCompleto,
+      telefono: e.telefono,
+      correoInstitucional: e.correoInstitucional,
+      emailPersonal: e.emailPersonal,
+      extension: e.extension,
+      observaciones: e.observaciones,
+      area: e.area.label,
+      areaId: e.areaId,
+      activo: e.activo,
+      perfilCompleto: e.perfilCompleto,
     });
   } catch (err) {
     next(err);

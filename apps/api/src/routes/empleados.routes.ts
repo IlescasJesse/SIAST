@@ -15,5 +15,11 @@ router.get("/location", authMiddleware, ctrl.ubicacion);
 // Honorarios (invitados) — solo ADMIN y Mesa de Ayuda pueden registrar/listar.
 router.get("/honorarios", authMiddleware, requireRol("ADMIN", "MESA_AYUDA"), ctrl.listarHonorarios);
 router.post("/honorarios", authMiddleware, requireRol("ADMIN", "MESA_AYUDA"), ctrl.crearHonorarios);
+router.patch(
+  "/honorarios/:id",
+  authMiddleware,
+  requireRol("ADMIN", "MESA_AYUDA"),
+  ctrl.actualizarHonorarios,
+);
 
 export default router;
