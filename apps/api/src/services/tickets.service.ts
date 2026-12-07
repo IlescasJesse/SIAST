@@ -623,15 +623,38 @@ async function verificarAccesoAreaTicket(ticketSubcategoria: string, user: JwtPa
   }
 }
 
+// ¿El usuario elegido para atender es un responsable de área que puede hacerlo?
+// Con `subcategoria`: su área cubre la solicitud (asignación directa). Con
+// `rolRequerido`: su área incluye ese rol técnico (paso de un flujo).
+async function responsablePuedeAtender(
+  usuarioId: number,
+  criterio: { subcategoria?: string; rolRequerido?: string },
+): Promise<boolean> {
+  const area = await obtenerAreaSoporteUsuario(usuarioId);
+  if (!area) return false;
+  if (criterio.subcategoria) return area.subcategorias.includes(criterio.subcategoria);
+  if (criterio.rolRequerido) return area.rolesIncluidos.includes(criterio.rolRequerido);
+  return false;
+}
+
 export const aceptarTicket = async (id: number, user: JwtPayload) => {
   const ticket = await prisma.ticket.findFirst({ where: { id, activo: true } });
   if (!ticket) throw Object.assign(new Error("Solicitud no encontrada"), { status: 404 });
 
   await verificarAccesoAreaTicket(ticket.subcategoria, user);
+  if (ESTADOS_FINALES.includes(ticket.estado)) {
+    throw Object.assign(new Error(`No se puede aceptar una solicitud ${ticket.estado}`), {
+      status: 400,
+    });
+  }
+
+  // Al aceptarla el área, la solicitud pasa de inmediato a ASIGNADO (asignada al área),
+  // aunque todavía no tenga técnico (decisión de Jesse, 2026-12-07).
+  const estadoNuevo = ticket.estado === "ABIERTO" ? "ASIGNADO" : ticket.estado;
 
   const updated = await prisma.ticket.update({
     where: { id },
-    data: { aceptadoPorId: user.id, aceptadoEn: new Date() },
+    data: { aceptadoPorId: user.id, aceptadoEn: new Date(), estado: estadoNuevo as never },
     include: ticketInclude,
   });
 
@@ -639,11 +662,20 @@ export const aceptarTicket = async (id: number, user: JwtPayload) => {
     data: {
       ticketId: id,
       estadoAnterior: ticket.estado,
-      estadoNuevo: ticket.estado,
+      estadoNuevo: estadoNuevo as never,
       usuarioId: user.id,
       comentario: `Solicitud aceptada por ${user.nombre}`,
     },
   });
+
+  if (estadoNuevo !== ticket.estado) {
+    await notif.emitirCambioEstado({
+      ticketId: id,
+      estadoAnterior: ticket.estado,
+      estadoNuevo,
+      empleadoRfc: ticket.empleadoRfc,
+    });
+  }
 
   return updated;
 };
@@ -735,6 +767,7 @@ export const cambiarProceso = async (
     );
   }
   const cambiaDeArea = areaAnterior?.id !== areaNueva.id;
+  const estadoTrasCambio = !cambiaDeArea && ticket.aceptadoEn ? "ASIGNADO" : "ABIERTO";
 
   // Técnicos que estaban atendiendo (asignación directa o paso en curso): se retiran,
   // el área decide de nuevo a quién asignarla.
@@ -760,7 +793,8 @@ export const cambiarProceso = async (
       subTipo: nuevoSubTipo,
       // Otra área: también debe pasar por triage. Misma área: conserva la aceptación.
       ...(cambiaDeArea ? { aceptadoPorId: null, aceptadoEn: null } : {}),
-      estado: "ABIERTO",
+      // Misma área y ya aceptada: sigue asignada al área (sin técnico). Si no, ABIERTO.
+      estado: estadoTrasCambio,
       tecnicoId: null,
       fechaAsignacion: null,
       fechaInicio: null,
@@ -787,7 +821,7 @@ export const cambiarProceso = async (
     data: {
       ticketId: id,
       estadoAnterior: ticket.estado,
-      estadoNuevo: "ABIERTO",
+      estadoNuevo: estadoTrasCambio,
       usuarioId: user.id,
       comentario:
         `${textoCambio} (${etiqueta(ticket.subcategoria, ticket.subTipo ?? null)} → ` +
@@ -959,7 +993,23 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
       status: 403,
     });
   }
-  if (!asignadoEsAdmin && !esTecnico(tecnico.rol) && !esGestor(tecnico.rol)) {
+  // El responsable de área también puede atender (él mismo u otro responsable de su
+  // área). Admin / Mesa pueden dársela a un responsable de cualquier área.
+  const asignadoEsResponsable = esResponsable(tecnico.rol);
+  if (asignadoEsResponsable) {
+    const cubre = await responsablePuedeAtender(tecnico.id, { subcategoria: ticket.subcategoria });
+    if (!cubre && !esStaffGlobal(user.rol)) {
+      throw Object.assign(new Error("Ese responsable no pertenece al área de esta solicitud"), {
+        status: 403,
+      });
+    }
+  }
+  if (
+    !asignadoEsAdmin &&
+    !asignadoEsResponsable &&
+    !esTecnico(tecnico.rol) &&
+    !esGestor(tecnico.rol)
+  ) {
     throw Object.assign(new Error("El usuario seleccionado no es técnico ni gestor"), {
       status: 400,
     });
@@ -971,6 +1021,7 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
   const rolesPermitidos = CATEGORIA_ROL_MAP[ticket.categoria] ?? [];
   if (
     !asignadoEsAdmin &&
+    !asignadoEsResponsable &&
     !esStaffGlobal(user.rol) &&
     rolesPermitidos.length > 0 &&
     !rolesPermitidos.includes(tecnico.rol)
@@ -985,7 +1036,7 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
   }
 
   // Guard: si el usuario es RESPONSABLE_*, verificar que el técnico pertenece a su área
-  if (esResponsable(user.rol)) {
+  if (esResponsable(user.rol) && !asignadoEsResponsable) {
     const areaSoporte = await obtenerAreaSoporteUsuario(user.id);
     if (!areaSoporte) {
       throw Object.assign(new Error("Responsable sin área asignada"), { status: 403 });
@@ -1111,6 +1162,13 @@ export const cambiarEstado = async (
   }
 
   const puedeResolverDirecto = esStaffGlobal(user.rol) || esResponsable(user.rol);
+
+  // Aceptar la deja ASIGNADO sin técnico: para iniciar la atención hace falta uno.
+  if (body.estado === "EN_PROGRESO" && !ticket.tecnicoId) {
+    throw Object.assign(new Error("Asigna un técnico antes de iniciar la atención"), {
+      status: 400,
+    });
+  }
 
   // Guard: resolver saltando EN_PROGRESO (sin pasar por técnico) es solo para
   // Mesa de Ayuda / Responsables — los técnicos siguen el flujo normal.
@@ -1295,7 +1353,8 @@ export const completarPaso = async (
     });
   }
   // Un ADMIN asignado al paso lo completa aunque no tenga el rol técnico requerido.
-  if (paso.rolRequerido !== user.rol && user.rol !== "ADMIN") {
+  // Igual un responsable de área asignado al paso (él lo atendió).
+  if (paso.rolRequerido !== user.rol && user.rol !== "ADMIN" && !esResponsable(user.rol)) {
     throw Object.assign(new Error("No tienes el rol requerido para completar este paso"), {
       status: 403,
     });
@@ -1448,6 +1507,15 @@ export const asignarPaso = async (
         new Error("Solo Admin o Mesa de Ayuda pueden asignar a un administrador"),
         { status: 403 },
       );
+    }
+  } else if (esResponsable(tecnico.rol)) {
+    // Responsable de área atendiendo el paso: su área debe incluir el rol del paso
+    // (Admin / Mesa pueden dárselo a cualquier responsable).
+    const cubre = await responsablePuedeAtender(tecnico.id, { rolRequerido: paso.rolRequerido });
+    if (!cubre && !esStaffGlobal(user.rol)) {
+      throw Object.assign(new Error("Ese responsable no pertenece al área de este paso"), {
+        status: 403,
+      });
     }
   } else if (esStaffGlobal(user.rol)) {
     // Admin / Mesa de Ayuda: técnico de cualquier área (casos aislados).

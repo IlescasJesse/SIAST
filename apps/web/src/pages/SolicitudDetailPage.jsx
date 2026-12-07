@@ -64,6 +64,12 @@ import {
   SUBCATEGORIAS_SUBTIPO_OBLIGATORIO,
 } from "@stf/shared";
 
+/** Cómo se presenta a quien puede atender en los selectores de técnico. */
+function etiquetaAtiende(t) {
+  if (t.esResponsable) return `Responsable de área${t.areaSoporte ? ` · ${t.areaSoporte}` : ""}`;
+  return LABEL_ROL[t.rol] ?? t.rol;
+}
+
 /** "Subcategoría — Tipo" legible para un par subcategoria/subTipo. */
 function etiquetaProceso(subcategoria, subTipo) {
   const sub = LABEL_SUBCATEGORIA[subcategoria] ?? subcategoria;
@@ -287,7 +293,7 @@ export const SolicitudDetailPage = () => {
       setError("");
       setSolicitud(s);
       // Cargar técnicos filtrados por la categoría de la solicitud
-      const tec = await getTecnicos(s.categoria);
+      const tec = await getTecnicos(s.categoria, s.subcategoria);
       setTecnicos(tec.data ?? []);
       if (["ADMIN", "MESA_AYUDA"].includes(user?.rol)) {
         const todos = await getTecnicos();
@@ -529,6 +535,8 @@ export const SolicitudDetailPage = () => {
   // los pasos abiertos como OMITIDO). Mismo criterio que cambiarEstado en el API.
   const tieneFlujoPasos = (solicitud.pasos?.length ?? 0) > 0;
   const transiciones = (TRANSICIONES[solicitud.estado] ?? []).filter((estado) => {
+    // Aceptada (ASIGNADO) sin técnico: primero se asigna quién atiende
+    if (estado === "EN_PROGRESO" && !solicitud.tecnico) return false;
     if (tieneFlujoPasos) {
       if (estado === "ASIGNADO" || estado === "EN_PROGRESO") return false;
       if (estado === "RESUELTO") return puedeTriage;
@@ -548,7 +556,10 @@ export const SolicitudDetailPage = () => {
       (usarTodasAreas ? tecnicosTodos : tecnicos).filter(
         (t) =>
           t.id !== dialogAsignarPaso.tecnicoId &&
-          (usarTodasAreas || t.rol === dialogAsignarPaso.rolRequerido || t.rol === "ADMIN"),
+          (usarTodasAreas ||
+            t.rol === dialogAsignarPaso.rolRequerido ||
+            t.rol === "ADMIN" ||
+            (t.esResponsable && (t.rolesArea ?? []).includes(dialogAsignarPaso.rolRequerido))),
       )
     : [];
   const tieneTecnico = Boolean(solicitud.tecnico);
@@ -1306,7 +1317,7 @@ export const SolicitudDetailPage = () => {
             >
               {tecnicosDialogo.map((t) => (
                 <MenuItem key={t.id} value={t.id}>
-                  {t.nombre} {t.apellidos} ({t.rol}) — {t.ticketsActivos ?? 0} activo
+                  {t.nombre} {t.apellidos} ({etiquetaAtiende(t)}) — {t.ticketsActivos ?? 0} activo
                   {t.ticketsActivos === 1 ? "" : "s"}
                 </MenuItem>
               ))}
@@ -1596,7 +1607,8 @@ export const SolicitudDetailPage = () => {
                 {tecnicosFiltradosPaso.map((t) => (
                   <MenuItem key={t.id} value={t.id}>
                     {t.nombre} {t.apellidos}
-                    {t.rol === "ADMIN" ? " (Administrador)" : ""} — {t.ticketsActivos ?? 0} activo
+                    {t.rol === "ADMIN" || t.esResponsable ? ` (${etiquetaAtiende(t)})` : ""} —{" "}
+                    {t.ticketsActivos ?? 0} activo
                     {t.ticketsActivos === 1 ? "" : "s"}
                   </MenuItem>
                 ))}

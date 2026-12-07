@@ -1,9 +1,15 @@
 import { api } from "./client.js";
 
 export const getCategorias = () => api.get("/api/catalogos/categorias").then((r) => r.data);
-export const getTecnicos = (categoria) =>
+/** Técnicos (y responsables del área, que también pueden atender) para asignar. */
+export const getTecnicos = (categoria, subcategoria) =>
   api
-    .get("/api/catalogos/tecnicos", { params: categoria ? { categoria } : {} })
+    .get("/api/catalogos/tecnicos", {
+      params: {
+        ...(categoria ? { categoria } : {}),
+        ...(subcategoria ? { subcategoria } : {}),
+      },
+    })
     .then((r) => r.data);
 export const getAreas = () => api.get("/api/catalogos/areas").then((r) => r.data);
 export const getPisos = () => api.get("/api/catalogos/pisos").then((r) => r.data);

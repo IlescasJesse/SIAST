@@ -153,6 +153,12 @@ router.patch(
     "TECNICO_MOVILIDAD",
     // Admin también puede tener pasos asignados (los asigna Admin o Mesa de Ayuda).
     "ADMIN",
+    // El responsable de área puede atender un paso él mismo.
+    "RESPONSABLE_TI",
+    "RESPONSABLE_SISTEMAS",
+    "RESPONSABLE_REDES",
+    "RESPONSABLE_MANTENIMIENTO",
+    "RESPONSABLE_RECURSOS_MATERIALES",
   ),
   ctrl.completarPaso,
 );

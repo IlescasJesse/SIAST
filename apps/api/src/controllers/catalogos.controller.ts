@@ -13,6 +13,7 @@ import { sirhFetch } from "../services/sirhAuth.service.js";
 import { elegirEmpleadoSirh } from "../services/sirh.service.js";
 import type { AuthRequest } from "../types/index.js";
 import {
+  ROLES_RESPONSABLE,
   esResponsable,
   esStaffGlobal,
   obtenerAreaSoporteUsuario,
@@ -46,6 +47,7 @@ export const tecnicos = async (req: AuthRequest, res: Response, next: NextFuncti
   try {
     const user = req.user!;
     const categoria = req.query["categoria"] as string | undefined;
+    const subcategoria = req.query["subcategoria"] as string | undefined;
 
     // Solo quien asigna técnicos (ADMIN, MESA_AYUDA, RESPONSABLE_*) necesita este
     // catálogo. Para el resto se devuelve lista vacía (no 403) porque
@@ -76,14 +78,10 @@ export const tecnicos = async (req: AuthRequest, res: Response, next: NextFuncti
     // RESPONSABLE_*: solo técnicos de su área de soporte (rolesIncluidos). Antes un
     // RESPONSABLE_SISTEMAS veía también a los técnicos de TI y Redes.
     let rolesVisibles = rolesPermitidos;
+    const areaPropia = esResponsable(user.rol) ? await obtenerAreaSoporteUsuario(user.id) : null;
     if (esResponsable(user.rol)) {
-      const area = await obtenerAreaSoporteUsuario(user.id);
-      const rolesArea = area?.rolesIncluidos ?? [];
+      const rolesArea = areaPropia?.rolesIncluidos ?? [];
       rolesVisibles = rolesPermitidos.filter((r) => rolesArea.includes(r));
-      if (rolesVisibles.length === 0) {
-        res.json({ data: [] });
-        return;
-      }
     }
 
     // Admin / Mesa de Ayuda también pueden asignar solicitudes a los administradores
@@ -92,21 +90,74 @@ export const tecnicos = async (req: AuthRequest, res: Response, next: NextFuncti
       rolesVisibles = [...rolesVisibles, "ADMIN"];
     }
 
-    const data = await prisma.usuario.findMany({
-      where: {
-        activo: true,
-        rol: { in: rolesVisibles },
-      },
-      select: {
-        id: true,
-        nombre: true,
-        apellidos: true,
-        rol: true,
-        esEmpleadoEstructura: true,
-        empleadoId: true,
-      },
-      orderBy: { nombre: "asc" },
-    });
+    const tecnicosDb =
+      rolesVisibles.length === 0
+        ? []
+        : await prisma.usuario.findMany({
+            where: {
+              activo: true,
+              rol: { in: rolesVisibles },
+            },
+            select: {
+              id: true,
+              nombre: true,
+              apellidos: true,
+              rol: true,
+              esEmpleadoEstructura: true,
+              empleadoId: true,
+            },
+            orderBy: { nombre: "asc" },
+          });
+
+    // El responsable del área también puede atender la solicitud él mismo.
+    //  - RESPONSABLE_*: los responsables de su propia área (incluido él).
+    //  - Admin / Mesa: los del área que cubre la subcategoría (o la categoría); sin
+    //    filtro ("ver todas las áreas") todos los responsables.
+    let areaIds: number[] | null = null;
+    if (areaPropia) {
+      areaIds = [areaPropia.id];
+    } else if (esResponsable(user.rol)) {
+      areaIds = [];
+    } else if (subcategoria || categoria) {
+      const subs = subcategoria
+        ? [subcategoria]
+        : ((SUBCATEGORIAS_POR_CATEGORIA as Record<string, string[]>)[categoria!] ?? []);
+      const areas = await prisma.areaSoporte.findMany({ where: { activo: true } });
+      areaIds = areas
+        .filter((a) => ((a.subcategorias as string[]) ?? []).some((x) => subs.includes(x)))
+        .map((a) => a.id);
+    }
+    const responsablesDb =
+      areaIds && areaIds.length === 0
+        ? []
+        : await prisma.usuario.findMany({
+            where: {
+              activo: true,
+              rol: { in: [...ROLES_RESPONSABLE] as import("@prisma/client").Rol[] },
+              ...(areaIds ? { areaSoporteId: { in: areaIds } } : {}),
+            },
+            select: {
+              id: true,
+              nombre: true,
+              apellidos: true,
+              rol: true,
+              esEmpleadoEstructura: true,
+              empleadoId: true,
+              areaSoporte: { select: { nombre: true, rolesIncluidos: true } },
+            },
+            orderBy: { nombre: "asc" },
+          });
+
+    const data = [
+      ...responsablesDb.map(({ areaSoporte, ...r }) => ({
+        ...r,
+        esResponsable: true,
+        areaSoporte: areaSoporte?.nombre ?? null,
+        // Roles técnicos de su área: define qué pasos de un flujo puede atender
+        rolesArea: (areaSoporte?.rolesIncluidos as string[]) ?? [],
+      })),
+      ...tecnicosDb,
+    ];
 
     // Carga de trabajo actual — tickets activos por técnico (feedback staff P3-7:
     // mostrar cuántas solicitudes tiene ya cada técnico al momento de asignar).
