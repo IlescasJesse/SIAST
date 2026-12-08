@@ -23,6 +23,8 @@ import {
   Tabs,
   Tab,
   LinearProgress,
+  FormControlLabel,
+  Switch,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import AddIcon from "@mui/icons-material/Add";
@@ -84,6 +86,81 @@ const COLOR_PRIORIDAD = { URGENTE: "#d32f2f", ALTA: "#ef6c00", MEDIA: "#f9a825",
 
 const DEFAULTS = { estado: "ACTIVOS", orden: "urgencia", pagina: "0", porPagina: "25" };
 
+// Área que atiende cada rol de paso (para "Paso 2 de 3 · Redes")
+const AREA_POR_ROL = {
+  TECNICO_TI: "Soporte TI",
+  TECNICO_REDES: "Redes",
+  TECNICO_SISTEMAS: "Sistemas",
+  TECNICO_ELECTRICISTA: "Mantenimiento",
+  TECNICO_PLOMERO: "Mantenimiento",
+  TECNICO_MOVILIDAD: "Movilidad",
+};
+const PASO_CERRADO = ["COMPLETADO", "OMITIDO"];
+const nombreCompleto = (u) => (u ? `${u.nombre} ${u.apellidos ?? ""}`.trim() : null);
+
+/**
+ * Quién atiende y en qué va: en procesos de varios pasos el técnico es el del paso
+ * actual (no el del paso anterior), y si se reasignó de área se avisa "Devuelta de …"
+ * para que se note que ya lleva avance.
+ */
+function CeldaAsignacion({ s }) {
+  const final = ESTADOS_FINALES.includes(s.estado);
+  const pasos = s.pasos ?? [];
+  const actual = pasos.find((p) => !PASO_CERRADO.includes(p.estado));
+  const completados = pasos.filter((p) => p.estado === "COMPLETADO").length;
+  const reasignacion = [...(s.historial ?? [])]
+    .reverse()
+    .map((h) => (h.comentario ?? "").match(/^Reasignado de (.+?) a (.+?) \(/))
+    .find(Boolean);
+
+  const tecnico = final ? s.tecnico : actual ? actual.tecnico : s.tecnico;
+  const area = actual ? AREA_POR_ROL[actual.rolRequerido] : null;
+  const porAceptar = !final && !s.aceptadoEn;
+
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25, alignItems: "flex-start" }}>
+      <Typography
+        variant="caption"
+        noWrap
+        sx={{ maxWidth: "100%" }}
+        color={tecnico ? "text.primary" : final ? "text.disabled" : "warning.dark"}
+        fontWeight={tecnico ? 400 : 600}
+      >
+        {tecnico
+          ? nombreCompleto(tecnico)
+          : final
+            ? "—"
+            : porAceptar
+              ? "Por aceptar"
+              : `Por asignar${area ? ` en ${area}` : ""}`}
+      </Typography>
+      {!final && pasos.length > 1 && actual && (
+        <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
+          Paso {actual.orden} de {pasos.length}
+          {area ? ` · ${area}` : ""}
+          {completados > 0 ? ` · ${completados} hecho${completados > 1 ? "s" : ""}` : ""}
+        </Typography>
+      )}
+      {!final && reasignacion && (
+        <Tooltip title={`Reasignada de ${reasignacion[1]} a ${reasignacion[2]}`}>
+          <Chip
+            label={`↩ Devuelta de ${reasignacion[1]}`}
+            size="small"
+            sx={{
+              height: 18,
+              fontSize: 10,
+              fontWeight: 700,
+              bgcolor: "#ede7f6",
+              color: "#5e35b1",
+              maxWidth: "100%",
+            }}
+          />
+        </Tooltip>
+      )}
+    </Box>
+  );
+}
+
 /** Chip de estado: sólido y con ícono para resueltas/canceladas. */
 function EstadoChip({ estado }) {
   const fin = ESTILO_FINAL[estado];
@@ -114,6 +191,7 @@ export const SolicitudListPage = () => {
   const hasta = f("hasta");
   const orden = f("orden");
   const q = f("q");
+  const mios = f("mios") === "1";
   const pagina = parseInt(f("pagina"), 10) || 0;
   const porPagina = parseInt(f("porPagina"), 10) || 25;
 
@@ -152,6 +230,7 @@ export const SolicitudListPage = () => {
       desde: desde || undefined,
       hasta: hasta || undefined,
       q: q || undefined,
+      mios: mios ? 1 : undefined,
       orden,
       page: pagina + 1,
       limit: porPagina,
@@ -165,7 +244,7 @@ export const SolicitudListPage = () => {
     return () => {
       vigente = false;
     };
-  }, [estado, prioridad, categoria, desde, hasta, q, orden, pagina, porPagina, ticketsVersion]);
+  }, [estado, prioridad, categoria, desde, hasta, q, orden, pagina, porPagina, mios, ticketsVersion]);
 
   const conteoPestana = useMemo(() => {
     const c = data.conteos ?? {};
@@ -174,7 +253,7 @@ export const SolicitudListPage = () => {
     );
   }, [data.conteos]);
 
-  const hayFiltros = Boolean(prioridad || categoria || desde || hasta || q);
+  const hayFiltros = Boolean(prioridad || categoria || desde || hasta || q || mios);
   const verEmpleado = user?.rol !== "EMPLEADO";
   const verTecnico = user?.rol !== "EMPLEADO";
   const columnas = 7 + (verEmpleado ? 1 : 0) + (verTecnico ? 1 : 0);
@@ -332,13 +411,28 @@ export const SolicitudListPage = () => {
             ))}
           </Select>
         </FormControl>
+        {user?.rol !== "EMPLEADO" && (
+          <Tooltip title="Las que atiendes (directo o en algún paso), creaste o aceptaste">
+            <FormControlLabel
+              sx={{ mr: 0 }}
+              control={
+                <Switch
+                  size="small"
+                  checked={mios}
+                  onChange={(e) => setFiltro({ mios: e.target.checked ? "1" : "" })}
+                />
+              }
+              label={<Typography variant="body2">Ver los míos</Typography>}
+            />
+          </Tooltip>
+        )}
         {hayFiltros && (
           <Button
             size="small"
             startIcon={<FilterAltOffIcon />}
             onClick={() => {
               setBusqueda("");
-              setFiltro({ prioridad: "", categoria: "", desde: "", hasta: "", q: "" });
+              setFiltro({ prioridad: "", categoria: "", desde: "", hasta: "", q: "", mios: "" });
             }}
           >
             Limpiar filtros
@@ -486,13 +580,8 @@ export const SolicitudListPage = () => {
                       </TableCell>
                     )}
                     {verTecnico && (
-                      <TableCell>
-                        <Typography
-                          variant="caption"
-                          color={s.tecnico ? "text.primary" : "text.disabled"}
-                        >
-                          {s.tecnico ? `${s.tecnico.nombre} ${s.tecnico.apellidos}` : "Sin asignar"}
-                        </Typography>
+                      <TableCell sx={{ maxWidth: 220 }}>
+                        <CeldaAsignacion s={s} />
                       </TableCell>
                     )}
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
