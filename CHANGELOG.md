@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.15.1 — 2026-12-08 · ARREGLO
+
+- Corregir nombre encimado sobre la franja de la cabecera en Mi Perfil (PerfilPage) — Jesse Ilescas (`e78b5c3`)
+
 ## v1.15.0 — 2026-12-08 · MENOR
 
 - Mostrar paso actual, área pendiente y "Devuelta de" en la columna de asignado, y opción Ver los míos (SolicitudListPage) — Jesse Ilescas (`8c3e0ed`)
