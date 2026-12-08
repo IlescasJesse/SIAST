@@ -2,6 +2,12 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.13.0 — 2026-12-08 · MENOR
+
+- Corregir búsqueda en autocompletes de adscripción SIRH: acentos, varias palabras y repetidos (AreasPage) — Jesse Ilescas (`927b655`)
+- Agregar SEFIP y Correspondencia a Sistemas Institucionales (solicitudes y procesos) — Jesse Ilescas (`515198d`)
+- Mostrar "Completar" en procesos de un solo paso en el detalle de la solicitud (SolicitudDetailPage) — Jesse Ilescas (`2efb2b8`)
+
 ## v1.12.1 — 2026-12-07 · ARREGLO
 
 - Permitir corregir el RFC de un honorario sin solicitudes (HonorariosPage) — Jesse Ilescas (`9e5d8e8`)
