@@ -373,7 +373,7 @@ export const RecursosPage = () => {
     setLoadingTickets(true);
     setErrorTickets("");
     try {
-      const res = await getSolicitudes({ categoria: "RECURSOS_MATERIALES" });
+      const res = await getSolicitudes({ categoria: "RECURSOS_MATERIALES", limit: 200 });
       setSolicitudes(res.tickets ?? []);
     } catch {
       setErrorTickets("Error al cargar solicitudes");

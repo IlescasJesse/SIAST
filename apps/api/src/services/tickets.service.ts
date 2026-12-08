@@ -196,73 +196,148 @@ const ticketInclude = {
   },
 };
 
+const ESTADOS_TICKET = new Set(["ABIERTO", "ASIGNADO", "EN_PROGRESO", "RESUELTO", "CANCELADO"]);
+
+/** "YYYY-MM-DD" → Date local (inicio o fin del día); null si no es fecha válida. */
+function fechaQuery(valor: string | undefined, finDelDia: boolean): Date | null {
+  if (!valor || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return null;
+  const d = new Date(`${valor}T${finDelDia ? "23:59:59.999" : "00:00:00"}`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Lista de solicitudes con filtros, orden y paginación en el servidor.
+ *
+ * Antes traía solo `limit` (máx. 50) filas ordenadas por createdAt ASC y ordenaba en JS:
+ * con más de 50 solicitudes las nuevas nunca aparecían en la tabla. Ahora se calcula la
+ * prioridad efectiva de TODAS las que pasan los filtros (consulta ligera), se ordena y
+ * pagina, y solo la página pedida se carga con todas sus relaciones.
+ *
+ * Query: estado (ABIERTO… | ACTIVOS | FINALES), prioridad, categoria, subcategoria,
+ * q (folio, asunto, RFC, nombre), desde / hasta (YYYY-MM-DD, fecha de creación),
+ * orden (urgencia | recientes | antiguos), page, limit (máx. 200).
+ */
 export const listarTickets = async (
   user: JwtPayload,
   query: {
     estado?: string;
+    prioridad?: string;
     categoria?: string;
+    subcategoria?: string;
     tecnicoId?: string;
     rfc?: string;
+    q?: string;
+    desde?: string;
+    hasta?: string;
+    orden?: string;
     page?: string;
     limit?: string;
   },
 ) => {
-  const page = Math.max(1, parseInt(query.page ?? "1", 10));
-  const limit = Math.min(50, Math.max(1, parseInt(query.limit ?? "20", 10)));
-  const skip = (page - 1) * limit;
+  const page = Math.max(1, parseInt(query.page ?? "1", 10) || 1);
+  const limit = Math.min(200, Math.max(1, parseInt(query.limit ?? "20", 10) || 20));
 
   // El alcance por rol va en un AND separado de los filtros de query: así un filtro
   // (?categoria=, ?rfc=) solo puede ACOTAR el resultado, nunca ampliarlo fuera del
   // alcance del rol (antes ?categoria= sobrescribía el filtro de los GESTOR_*).
   const alcance = await alcanceLecturaTickets(user);
-  const filtros: Record<string, unknown> = { activo: true };
+  const filtros: Record<string, unknown>[] = [{ activo: true }];
 
-  if (query.estado) filtros.estado = query.estado;
-  if (query.categoria) filtros.categoria = query.categoria;
-  if (query.tecnicoId && user.rol === "ADMIN") filtros.tecnicoId = parseInt(query.tecnicoId, 10);
-  if (query.rfc && user.rol !== "EMPLEADO") filtros.empleadoRfc = query.rfc;
+  if (query.categoria && CATEGORIAS_VALIDAS.has(query.categoria as CategoriaTicket))
+    filtros.push({ categoria: query.categoria });
+  if (query.subcategoria && SUBCATEGORIAS_VALIDAS.has(query.subcategoria as SubcategoriaTicket))
+    filtros.push({ subcategoria: query.subcategoria });
+  if (query.tecnicoId && user.rol === "ADMIN")
+    filtros.push({ tecnicoId: parseInt(query.tecnicoId, 10) });
+  if (query.rfc && user.rol !== "EMPLEADO") filtros.push({ empleadoRfc: query.rfc });
 
-  const where = { AND: [filtros, alcance] };
+  const desde = fechaQuery(query.desde, false);
+  const hasta = fechaQuery(query.hasta, true);
+  if (desde || hasta)
+    filtros.push({ createdAt: { ...(desde && { gte: desde }), ...(hasta && { lte: hasta }) } });
 
-  const [tickets, total] = await Promise.all([
+  const q = query.q?.trim().slice(0, 100);
+  if (q) {
+    const id = /^\d+$/.test(q) ? parseInt(q, 10) : null;
+    filtros.push({
+      OR: [
+        { folio: { contains: q } },
+        { asunto: { contains: q } },
+        { empleadoRfc: { contains: q } },
+        { empleado: { nombreCompleto: { contains: q } } },
+        ...(id ? [{ id }] : []),
+      ],
+    });
+  }
+
+  // Filtro de estado aparte: los conteos por estado (pestañas) usan todo lo demás
+  const whereSinEstado = { AND: [...filtros, alcance] };
+  let filtroEstado: Record<string, unknown> | null = null;
+  if (query.estado === "ACTIVOS") filtroEstado = { estado: { notIn: ESTADOS_FINALES } };
+  else if (query.estado === "FINALES") filtroEstado = { estado: { in: ESTADOS_FINALES } };
+  else if (query.estado && ESTADOS_TICKET.has(query.estado)) filtroEstado = { estado: query.estado };
+  const where = filtroEstado ? { AND: [...filtros, filtroEstado, alcance] } : whereSinEstado;
+
+  const [ligeros, porEstado] = await Promise.all([
     prisma.ticket.findMany({
-      where,
-      include: ticketInclude,
-      // El orden final se aplica en JS después de calcular auto-prioridad
-      orderBy: { createdAt: "asc" },
-      skip,
-      take: limit,
+      where: where as never,
+      select: {
+        id: true,
+        estado: true,
+        createdAt: true,
+        fechaResolucion: true,
+        prioridadManual: true,
+      },
     }),
-    prisma.ticket.count({ where }),
+    prisma.ticket.groupBy({ by: ["estado"], where: whereSinEstado as never, _count: true }),
   ]);
 
-  // Aplicar prioridad efectiva (override manual o auto-cálculo) a cada ticket
-  const ticketsConPrioridad = tickets.map((t) => ({
-    ...ocultarInternos(t, user),
-    prioridad: resolvePrioridad(t) as typeof t.prioridad,
-  }));
+  const conteos: Record<string, number> = {};
+  for (const fila of porEstado) conteos[fila.estado] = fila._count;
 
-  // Separar activos de finales
-  const activos = ticketsConPrioridad.filter((t) => !ESTADOS_FINALES.includes(t.estado));
-  const finales = ticketsConPrioridad.filter((t) => ESTADOS_FINALES.includes(t.estado));
+  // Prioridad efectiva (override manual o auto-cálculo); se filtra aquí porque no es columna
+  let filas = ligeros.map((t) => ({ ...t, prioridad: resolvePrioridad(t) }));
+  if (query.prioridad && PRIORIDADES_VALIDAS.has(query.prioridad))
+    filas = filas.filter((t) => t.prioridad === query.prioridad);
 
-  // Activos: URGENTE > ALTA > MEDIA > BAJA, luego por createdAt ASC (más antiguos primero)
-  activos.sort((a, b) => {
-    const pDiff = (PRIORIDAD_ORDER[a.prioridad] ?? 3) - (PRIORIDAD_ORDER[b.prioridad] ?? 3);
-    if (pDiff !== 0) return pDiff;
-    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-  });
+  const ms = (d: Date | null | undefined) => (d ? new Date(d).getTime() : 0);
+  const orden = query.orden ?? "urgencia";
+  if (orden === "recientes") {
+    filas.sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+  } else if (orden === "antiguos") {
+    filas.sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
+  } else {
+    // Urgencia: activas primero (URGENTE > ALTA > MEDIA > BAJA, más antiguas primero);
+    // al final las resueltas/canceladas, las más recientes primero.
+    filas.sort((a, b) => {
+      const finA = ESTADOS_FINALES.includes(a.estado) ? 1 : 0;
+      const finB = ESTADOS_FINALES.includes(b.estado) ? 1 : 0;
+      if (finA !== finB) return finA - finB;
+      if (finA)
+        return ms(b.fechaResolucion ?? b.createdAt) - ms(a.fechaResolucion ?? a.createdAt);
+      const pDiff = (PRIORIDAD_ORDER[a.prioridad] ?? 3) - (PRIORIDAD_ORDER[b.prioridad] ?? 3);
+      if (pDiff !== 0) return pDiff;
+      return ms(a.createdAt) - ms(b.createdAt);
+    });
+  }
 
-  // Finales: más recientemente resueltos/cancelados primero
-  finales.sort((a, b) => {
-    const fechaA = a.fechaResolucion ?? a.createdAt;
-    const fechaB = b.fechaResolucion ?? b.createdAt;
-    return new Date(fechaB).getTime() - new Date(fechaA).getTime();
-  });
+  const total = filas.length;
+  const pagina = filas.slice((page - 1) * limit, page * limit);
+  const ids = pagina.map((t) => t.id);
 
-  const ticketsOrdenados = [...activos, ...finales];
+  const completos = ids.length
+    ? await prisma.ticket.findMany({ where: { id: { in: ids } }, include: ticketInclude })
+    : [];
+  const porId = new Map(completos.map((t) => [t.id, t]));
+  const tickets = pagina
+    .map((f) => porId.get(f.id))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t))
+    .map((t) => ({
+      ...ocultarInternos(t, user),
+      prioridad: resolvePrioridad(t) as typeof t.prioridad,
+    }));
 
-  return { tickets: ticketsOrdenados, total, page, totalPages: Math.ceil(total / limit) };
+  return { tickets, total, page, totalPages: Math.max(1, Math.ceil(total / limit)), conteos };
 };
 
 export const crearTicket = async (
