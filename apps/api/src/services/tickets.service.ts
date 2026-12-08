@@ -215,7 +215,7 @@ function fechaQuery(valor: string | undefined, finDelDia: boolean): Date | null 
  *
  * Query: estado (ABIERTO… | ACTIVOS | FINALES), prioridad, categoria, subcategoria,
  * q (folio, asunto, RFC, nombre), desde / hasta (YYYY-MM-DD, fecha de creación),
- * orden (urgencia | recientes | antiguos), page, limit (máx. 200).
+ * orden (urgencia | recientes | antiguos), mios=1 (staff: solo las suyas), page, limit (máx. 200).
  */
 export const listarTickets = async (
   user: JwtPayload,
@@ -230,6 +230,7 @@ export const listarTickets = async (
     desde?: string;
     hasta?: string;
     orden?: string;
+    mios?: string;
     page?: string;
     limit?: string;
   },
@@ -250,6 +251,17 @@ export const listarTickets = async (
   if (query.tecnicoId && user.rol === "ADMIN")
     filtros.push({ tecnicoId: parseInt(query.tecnicoId, 10) });
   if (query.rfc && user.rol !== "EMPLEADO") filtros.push({ empleadoRfc: query.rfc });
+  // "Ver los míos" (staff): las que atiende (directo o algún paso), creó o aceptó
+  if (query.mios === "1" && user.rol !== "EMPLEADO") {
+    filtros.push({
+      OR: [
+        { tecnicoId: user.id },
+        { pasos: { some: { tecnicoId: user.id } } },
+        { creadoPorId: user.id },
+        { aceptadoPorId: user.id },
+      ],
+    });
+  }
 
   const desde = fechaQuery(query.desde, false);
   const hasta = fechaQuery(query.hasta, true);
@@ -785,7 +797,7 @@ export const listarProcesosActivos = async () =>
 /**
  * Cambia el proceso de la solicitud (subcategoría + tipo) cuando el solicitante eligió
  * mal el asunto. El proceso anterior ya no aplica: se retira al técnico, se regeneran los
- * pasos del nuevo proceso y vuelve a ABIERTO. Si la nueva subcategoría es de otra área de
+ * pasos del nuevo proceso y vuelve a ABIERTO (si ya estaba EN_PROGRESO, sigue EN_PROGRESO). Si la nueva subcategoría es de otra área de
  * soporte, además pasa otra vez por triage (aceptación); si es de la misma, conserva la
  * aceptación. Se permite N veces en cualquier etapa activa.
  */
@@ -851,7 +863,15 @@ export const cambiarProceso = async (
     );
   }
   const cambiaDeArea = areaAnterior?.id !== areaNueva.id;
-  const estadoTrasCambio = !cambiaDeArea && ticket.aceptadoEn ? "ASIGNADO" : "ABIERTO";
+  // Si ya se estaba atendiendo (EN_PROGRESO) sigue EN_PROGRESO aunque cambie de área:
+  // no es una solicitud nueva, ya lleva avance (decisión de Jesse, 2026-12-08). La otra
+  // área igual debe aceptarla (aceptadoEn se limpia) antes de asignar técnico.
+  const estadoTrasCambio =
+    ticket.estado === "EN_PROGRESO"
+      ? "EN_PROGRESO"
+      : !cambiaDeArea && ticket.aceptadoEn
+        ? "ASIGNADO"
+        : "ABIERTO";
 
   // Técnicos que estaban atendiendo (asignación directa o paso en curso): se retiran,
   // el área decide de nuevo a quién asignarla.
@@ -881,7 +901,8 @@ export const cambiarProceso = async (
       estado: estadoTrasCambio,
       tecnicoId: null,
       fechaAsignacion: null,
-      fechaInicio: null,
+      // El trabajo ya había empezado: se conserva la fecha de inicio
+      ...(estadoTrasCambio === "EN_PROGRESO" ? {} : { fechaInicio: null }),
     },
   });
 
