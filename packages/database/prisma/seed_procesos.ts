@@ -221,6 +221,34 @@ const PROCESO_SEED_MAP: Record<string, ProcesoSeedInfo> = {
       },
     ],
   },
+  "SISTEMAS_INSTITUCIONALES:SEFIP": {
+    nombre: "Soporte SEFIP",
+    tipoFlujo: "DIRECTO",
+    descripcion: "Atención de soporte técnico para el sistema SEFIP.",
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_SISTEMAS",
+        nombre: "Atención por Soporte de Sistemas",
+        descripcion: "Atención directa por técnico de Sistemas al usuario de SEFIP.",
+        registraUnidades: false,
+      },
+    ],
+  },
+  "SISTEMAS_INSTITUCIONALES:CORRESPONDENCIA": {
+    nombre: "Soporte Correspondencia",
+    tipoFlujo: "DIRECTO",
+    descripcion: "Atención de soporte técnico para el sistema Correspondencia.",
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_SISTEMAS",
+        nombre: "Atención por Soporte de Sistemas",
+        descripcion: "Atención directa por técnico de Sistemas al usuario de Correspondencia.",
+        registraUnidades: false,
+      },
+    ],
+  },
   "SISTEMAS_INSTITUCIONALES:DESARROLLO_APLICACION": {
     nombre: "Desarrollo de Aplicación",
     tipoFlujo: "DIRECTO",
