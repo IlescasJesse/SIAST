@@ -585,6 +585,8 @@ export const SolicitudDetailPage = () => {
   // quedan Cancelar y, para Mesa/Responsables, Resolver directo (el backend marca
   // los pasos abiertos como OMITIDO). Mismo criterio que cambiarEstado en el API.
   const tieneFlujoPasos = (solicitud.pasos?.length ?? 0) > 0;
+  // Proceso de un solo paso: completar el paso es terminar la solicitud
+  const pasoUnico = (solicitud.pasos?.length ?? 0) === 1;
   const transiciones = (TRANSICIONES[solicitud.estado] ?? []).filter((estado) => {
     // Aceptada (ASIGNADO) sin técnico: primero se asigna quién atiende
     if (estado === "EN_PROGRESO" && !solicitud.tecnico) return false;
@@ -1113,7 +1115,7 @@ export const SolicitudDetailPage = () => {
                               sx={{ mt: 1 }}
                               onClick={() => setDialogCompletarPaso(paso)}
                             >
-                              Completar paso
+                              {pasoUnico ? "Completar" : "Completar paso"}
                             </Button>
                           )}
 
@@ -1871,7 +1873,8 @@ export const SolicitudDetailPage = () => {
         }}
       >
         <DialogTitle>
-          Completar: {dialogCompletarPaso?.nombre ?? `Paso ${dialogCompletarPaso?.orden}`}
+          {pasoUnico ? "Completar solicitud" : "Completar paso"}:{" "}
+          {dialogCompletarPaso?.nombre ?? `Paso ${dialogCompletarPaso?.orden}`}
         </DialogTitle>
         <DialogContent sx={{ minWidth: 340 }}>
           {dialogCompletarPaso?.labelUnidades && (
