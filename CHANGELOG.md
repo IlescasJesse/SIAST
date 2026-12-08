@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.15.0 — 2026-12-08 · MENOR
+
+- Mostrar paso actual, área pendiente y "Devuelta de" en la columna de asignado, y opción Ver los míos (SolicitudListPage) — Jesse Ilescas (`8c3e0ed`)
+- Mantener EN_PROGRESO al reasignar de área una solicitud que ya se atendía y filtro de solicitudes propias (tickets.service) — Jesse Ilescas (`ce6893a`)
+
 ## v1.14.0 — 2026-12-08 · MENOR
 
 - Reorganizar la tabla de solicitudes con pestañas por estado, filtros por fecha y urgencia, orden y cerradas resaltadas (SolicitudListPage) — Jesse Ilescas (`b3e2c93`)
