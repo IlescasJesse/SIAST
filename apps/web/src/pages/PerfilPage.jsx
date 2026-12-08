@@ -401,10 +401,11 @@ export const PerfilPage = () => {
           <Box
             sx={{
               display: "flex",
-              alignItems: { xs: "flex-start", sm: "flex-end" },
+              // Solo el avatar se monta sobre la franja; el texto va debajo de ella
+              // (antes la fila entera subía y el nombre quedaba encimado en la franja).
+              alignItems: "flex-start",
               flexDirection: { xs: "column", sm: "row" },
-              gap: 2,
-              mt: -4.5,
+              gap: { xs: 1, sm: 2 },
               mb: 2,
             }}
           >
@@ -417,12 +418,14 @@ export const PerfilPage = () => {
                 fontWeight: 700,
                 border: "4px solid",
                 borderColor: "background.paper",
+                mt: -4.5,
+                flexShrink: 0,
               }}
             >
               {iniciales(nombreMostrado)}
             </Avatar>
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant="h6" fontWeight={700}>
+            <Box sx={{ flex: 1, minWidth: 0, pt: { xs: 0, sm: 1.5 } }}>
+              <Typography variant="h6" fontWeight={700} lineHeight={1.25} sx={{ wordBreak: "break-word" }}>
                 {nombreMostrado}
               </Typography>
               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
@@ -436,7 +439,7 @@ export const PerfilPage = () => {
               </Stack>
             </Box>
             {!isEmpleado && staff?.createdAt && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="text.secondary" sx={{ pt: { sm: 2 }, whiteSpace: "nowrap" }}>
                 En SIAST desde {fmtFecha(staff.createdAt)}
               </Typography>
             )}
