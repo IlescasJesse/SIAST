@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.14.0 — 2026-12-08 · MENOR
+
+- Reorganizar la tabla de solicitudes con pestañas por estado, filtros por fecha y urgencia, orden y cerradas resaltadas (SolicitudListPage) — Jesse Ilescas (`b3e2c93`)
+- Corregir listado de solicitudes que solo traía las 50 más antiguas: filtros, orden y paginación en el servidor (tickets.service) — Jesse Ilescas (`00b9705`)
+
 ## v1.13.0 — 2026-12-08 · MENOR
 
 - Corregir búsqueda en autocompletes de adscripción SIRH: acentos, varias palabras y repetidos (AreasPage) — Jesse Ilescas (`927b655`)
