@@ -213,6 +213,42 @@ const glassBarSx = {
 
 // ── Helpers SIRH ──────────────────────────────────────────────────────────────
 
+/** Minúsculas, sin acentos ni espacios dobles: para comparar/buscar adscripciones. */
+function normalizarBusqueda(txt) {
+  return String(txt ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Filtro de adscripciones: ignora acentos y mayúsculas, y acepta varias palabras en
+ * cualquier orden ("ingresos dir" encuentra "DIRECCIÓN DE INGRESOS").
+ */
+function filtrarAdscripciones(options, { inputValue }) {
+  const palabras = normalizarBusqueda(inputValue).split(" ").filter(Boolean);
+  if (palabras.length === 0) return options;
+  return options.filter((op) => {
+    const texto = normalizarBusqueda(`${op.nombre} ${op.tipo ?? ""}`);
+    return palabras.every((w) => texto.includes(w));
+  });
+}
+
+const mismaAdscripcion = (a, b) => normalizarBusqueda(a?.nombre) === normalizarBusqueda(b?.nombre);
+
+/** Opción con key única (tipo + nombre): evita claves repetidas entre niveles. */
+function renderOpcionAdscripcion(props, opt) {
+  // eslint-disable-next-line no-unused-vars
+  const { key, ...rest } = props;
+  return (
+    <li key={`${opt.tipo}|${opt.nombre}`} {...rest}>
+      {opt.nombre}
+    </li>
+  );
+}
+
 function inferirPadres(hijos, padres) {
   const hijoPadre = {};
   padres.forEach((padre) => {
@@ -924,8 +960,22 @@ export const AreasPage = () => {
       { items: sirh.nivel4 ?? [], tipo: "Coordinación" },
       { items: sirh.nivel5 ?? [], tipo: "Departamento" },
     ];
+    // Sin vacíos ni repetidos (mismo nombre en el mismo nivel): los repetidos rompían
+    // la lista del Autocomplete (claves React duplicadas).
+    const vistos = new Set();
     return niveles.flatMap(({ items, tipo }) =>
-      items.map((item) => ({ nombre: item.nombre, tipo, nivel: item.nivel ?? null })),
+      items
+        .map((item) => ({
+          nombre: String(item?.nombre ?? "").trim(),
+          tipo,
+          nivel: item?.nivel ?? null,
+        }))
+        .filter((op) => {
+          const k = `${op.tipo}|${normalizarBusqueda(op.nombre)}`;
+          if (!op.nombre || vistos.has(k)) return false;
+          vistos.add(k);
+          return true;
+        }),
     );
   }, [sirh]);
 
@@ -1972,7 +2022,9 @@ export const AreasPage = () => {
             onChange={(_, val) => setNuevaAdscripcion(val)}
             loading={sirhLoading}
             noOptionsText={sirhError || "Sin resultados"}
-            isOptionEqualToValue={(opt, val) => opt.nombre === val.nombre}
+            isOptionEqualToValue={mismaAdscripcion}
+            filterOptions={filtrarAdscripciones}
+            renderOption={renderOpcionAdscripcion}
             renderInput={(params) => (
               <TextField
                 {...params}
@@ -2431,7 +2483,9 @@ function EditPanel({
               onChange={handleAdscripcionChange}
               loading={sirhLoading}
               noOptionsText="Sin resultados"
-              isOptionEqualToValue={(opt, val) => opt.nombre === val.nombre}
+              isOptionEqualToValue={mismaAdscripcion}
+              filterOptions={filtrarAdscripciones}
+              renderOption={renderOpcionAdscripcion}
               renderInput={(params) => (
                 <TextField
                   {...params}
