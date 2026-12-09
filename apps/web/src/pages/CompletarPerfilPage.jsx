@@ -16,6 +16,7 @@ import { useAuthStore } from "../store/auth.js";
 import { completarPerfil } from "../api/usuarios.js";
 import { getAreasSugeridas } from "../api/catalogos.js";
 import { BuildingViewer } from "../components/Building3D/BuildingViewer.jsx";
+import { filtrarAreas } from "../utils/busquedaAreas.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Dominio institucional fijo de la Secretaría de Finanzas de Oaxaca.
@@ -148,6 +149,7 @@ export const CompletarPerfilPage = () => {
 
                 <Autocomplete
                   options={areas}
+                  filterOptions={filtrarAreas}
                   loading={areasLoading}
                   value={areaSeleccionada}
                   onChange={(_e, val) => set("areaId", val?.id ?? null)}

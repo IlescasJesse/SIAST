@@ -35,6 +35,7 @@ import { getAreas } from "../api/catalogos.js";
 import { getHonorarios, createHonorarios, updateHonorarios } from "../api/empleados.js";
 import { avisar } from "../store/dialogs.js";
 import { MAX_TICKETS_ACTIVOS_EMPLEADO } from "@stf/shared";
+import { filtrarAreas } from "../utils/busquedaAreas.js";
 
 const RFC_REGEX = /^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -242,6 +243,7 @@ export const HonorariosPage = () => {
                     />
                     <Autocomplete
                       options={areas}
+                      filterOptions={filtrarAreas}
                       value={areaSel}
                       onChange={(_e, v) => set("areaId", v?.id ?? null)}
                       getOptionLabel={(a) => a.label ?? ""}
@@ -511,6 +513,7 @@ export const HonorariosPage = () => {
                 />
                 <Autocomplete
                   options={areas}
+                  filterOptions={filtrarAreas}
                   value={areas.find((a) => a.id === edit.areaId) ?? null}
                   onChange={(_e, v) => setE("areaId", v?.id ?? null)}
                   getOptionLabel={(a) => a.label ?? ""}

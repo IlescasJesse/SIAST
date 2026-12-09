@@ -43,6 +43,7 @@ import {
 import { getAreasSugeridas } from "../api/catalogos.js";
 import { BuildingViewer } from "../components/Building3D/BuildingViewer.jsx";
 import { MAX_TICKETS_ACTIVOS_EMPLEADO, LABEL_ROL } from "@stf/shared";
+import { filtrarAreas } from "../utils/busquedaAreas.js";
 
 const TEL_REGEX = /^\d{10}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -599,6 +600,7 @@ export const PerfilPage = () => {
                   />
                   <Autocomplete
                     options={areas}
+                    filterOptions={filtrarAreas}
                     loading={areasLoading}
                     value={areaSeleccionada}
                     onChange={(_e, val) =>

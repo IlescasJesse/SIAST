@@ -72,7 +72,9 @@ import {
   SUB_TIPO_RED,
   SUB_TIPO_CUENTAS,
   MAX_TICKETS_ACTIVOS_EMPLEADO,
+  SUB_TIPOS_POR_SUBCATEGORIA,
 } from "@stf/shared";
+import { filtrarAreasAgrupadas } from "../utils/busquedaAreas.js";
 
 const CATEGORIA_STYLE = {
   "Tecnologías de la Información": { border: "#1565c0", bg: "#e3f0fd" },
@@ -96,27 +98,72 @@ const SUBCATEGORIA_ICON = {
   PAPELERIA: <DescriptionIcon fontSize="small" />,
 };
 
-// Lista plana de todas las opciones para el Autocomplete
-const OPCIONES_SUBCATEGORIA = Object.entries(SUBCATEGORIAS_POR_CATEGORIA).flatMap(([cat, subs]) =>
-  subs.map((sub) => ({
-    categoria: cat,
-    subcategoria: sub,
-    labelCategoria: LABEL_CATEGORIA[cat] ?? cat,
-    label: LABEL_SUBCATEGORIA[sub] ?? sub,
-    descripcion: DESCRIPCION_SUBCATEGORIA[sub] ?? "",
-  })),
-);
+// Palabras con las que la gente busca cada tipo de solicitud (además del nombre)
+const PALABRAS_CLAVE = {
+  SISTEMAS_INSTITUCIONALES: "sistema sirh siast sefip correspondencia xml testado contratos aplicacion desarrollo plataforma",
+  EQUIPOS_DISPOSITIVOS: "computadora computo pc cpu laptop equipo impresora escaner monitor pantalla teclado mouse prende enciende lenta virus office formateo formatear configurar instalar programa software toner",
+  RED_INTERNET: "internet red wifi conexion cable navegar lento",
+  CUENTAS_DOMINIO: "cuenta usuario contraseña password sesion bloqueada dominio permisos acceso",
+  CORREO_OUTLOOK: "correo outlook email mail",
+  SANITARIOS: "baño sanitario wc agua fuga lavabo cisterna tuberia",
+  ILUMINACION: "luz luces lampara foco luminaria electrica contacto apagon",
+  MOVILIDAD: "elevador escalera rampa acceso",
+  SALA_JUNTAS: "sala junta juntas reunion reservar capacitacion",
+  EQUIPO_AUDIOVISUAL: "proyector cañon pantalla bocina bocinas hdmi microfono audio video presentacion",
+  PRESTAMO_EQUIPO: "prestamo prestar laptop tablet equipo",
+  MOBILIARIO: "silla sillas escritorio mueble muebles archivero mesa",
+  PAPELERIA: "papeleria papel hojas folders plumas boligrafos toner clips grapas",
+};
 
 // Normaliza texto para comparación (quita acentos, minúsculas)
-const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const norm = (s) =>
+  String(s ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+const palabrasDe = (s) => norm(s).split(/[^a-z0-9ñ]+/).filter(Boolean);
+const PALABRAS_VACIAS = new Set(
+  "de del la las el los en y o u a al con por para mi mis me se que un una no es su tu".split(" "),
+);
 
+// Lista plana de todas las opciones para el Autocomplete
+const OPCIONES_SUBCATEGORIA = Object.entries(SUBCATEGORIAS_POR_CATEGORIA).flatMap(([cat, subs]) =>
+  subs.map((sub) => {
+    const label = LABEL_SUBCATEGORIA[sub] ?? sub;
+    const descripcion = DESCRIPCION_SUBCATEGORIA[sub] ?? "";
+    const tipos = (SUB_TIPOS_POR_SUBCATEGORIA[sub] ?? []).map((t) => t.label).join(" ");
+    return {
+      categoria: cat,
+      subcategoria: sub,
+      labelCategoria: LABEL_CATEGORIA[cat] ?? cat,
+      label,
+      descripcion,
+      // Índices de búsqueda: fuerte (nombre, tipos y palabras clave) y débil (descripción)
+      fuertes: palabrasDe(`${label} ${tipos} ${PALABRAS_CLAVE[sub] ?? ""}`),
+      debiles: palabrasDe(descripcion),
+    };
+  }),
+);
+
+/**
+ * Busca por palabras completas (por inicio de palabra, no fragmentos sueltos): antes
+ * "equipo" o "re" traían opciones de Recursos Materiales por cualquier parecido en la
+ * descripción. Primero se usan nombre, tipos y palabras clave; la descripción solo
+ * cuenta si nada coincidió de forma directa.
+ */
 const filtrarOpciones = (options, { inputValue }) => {
-  if (!inputValue.trim()) return options;
-  const palabras = norm(inputValue).split(/\s+/).filter(Boolean);
-  return options.filter((o) => {
-    const texto = norm(`${o.label} ${o.descripcion} ${o.labelCategoria}`);
-    return palabras.every((p) => texto.includes(p));
-  });
+  const todas = palabrasDe(inputValue);
+  const palabras = todas.filter((p) => !PALABRAS_VACIAS.has(p));
+  if (palabras.length === 0) return todas.length ? [] : options;
+  const coincide = (indice, p) => indice.some((w) => w.startsWith(p));
+  const fuertes = options.filter((o) => palabras.every((p) => coincide(o.fuertes, p)));
+  if (fuertes.length > 0) return fuertes;
+  // Sin coincidencias directas: descripción, solo con palabras de 4+ letras
+  const largas = palabras.filter((p) => p.length >= 4);
+  if (largas.length === 0) return [];
+  return options.filter((o) =>
+    largas.every((p) => coincide(o.fuertes, p) || coincide(o.debiles, p)),
+  );
 };
 
 // ── Opciones fijas por subcategoría ──────────────────────────────────────────
@@ -946,6 +993,7 @@ export const SolicitudNewPage = () => {
                 // Precargada con el área del empleado; se puede cambiar escribiendo
                 <Autocomplete
                   options={areasOrdenadas}
+                  filterOptions={filtrarAreasAgrupadas}
                   value={areas.find((a) => a.id === form.ubicacionAreaId) ?? null}
                   onChange={(_, a) => onAreaChange(a?.id ?? "")}
                   groupBy={(a) => LABEL_PISO[a.piso] ?? a.piso ?? ""}
