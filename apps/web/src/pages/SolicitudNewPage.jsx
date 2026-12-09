@@ -71,6 +71,7 @@ import {
   SUB_TIPO_SISTEMAS,
   SUB_TIPO_RED,
   SUB_TIPO_CUENTAS,
+  SUB_TIPO_CORREO,
   MAX_TICKETS_ACTIVOS_EMPLEADO,
   SUB_TIPOS_POR_SUBCATEGORIA,
 } from "@stf/shared";
@@ -100,16 +101,20 @@ const SUBCATEGORIA_ICON = {
 
 // Palabras con las que la gente busca cada tipo de solicitud (además del nombre)
 const PALABRAS_CLAVE = {
-  SISTEMAS_INSTITUCIONALES: "sistema sirh siast sefip correspondencia xml testado contratos aplicacion desarrollo plataforma",
-  EQUIPOS_DISPOSITIVOS: "computadora computo pc cpu laptop equipo impresora escaner monitor pantalla teclado mouse prende enciende lenta virus office formateo formatear configurar instalar programa software toner",
+  SISTEMAS_INSTITUCIONALES:
+    "sistema sirh siast sefip correspondencia xml testado contratos aplicacion desarrollo plataforma",
+  EQUIPOS_DISPOSITIVOS:
+    "computadora computo pc cpu laptop equipo impresora escaner monitor pantalla teclado mouse prende enciende lenta virus office formateo formatear configurar instalar programa software toner",
   RED_INTERNET: "internet red wifi conexion cable navegar lento",
   CUENTAS_DOMINIO: "cuenta usuario contraseña password sesion bloqueada dominio permisos acceso",
-  CORREO_OUTLOOK: "correo outlook email mail",
+  CORREO_OUTLOOK:
+    "correo outlook email mail buzon cuenta capacidad espacio lleno verificacion autenticador contrasena respaldo pst",
   SANITARIOS: "baño sanitario wc agua fuga lavabo cisterna tuberia",
   ILUMINACION: "luz luces lampara foco luminaria electrica contacto apagon",
   MOVILIDAD: "elevador escalera rampa acceso",
   SALA_JUNTAS: "sala junta juntas reunion reservar capacitacion",
-  EQUIPO_AUDIOVISUAL: "proyector cañon pantalla bocina bocinas hdmi microfono audio video presentacion",
+  EQUIPO_AUDIOVISUAL:
+    "proyector cañon pantalla bocina bocinas hdmi microfono audio video presentacion",
   PRESTAMO_EQUIPO: "prestamo prestar laptop tablet equipo",
   MOBILIARIO: "silla sillas escritorio mueble muebles archivero mesa",
   PAPELERIA: "papeleria papel hojas folders plumas boligrafos toner clips grapas",
@@ -121,7 +126,10 @@ const norm = (s) =>
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
-const palabrasDe = (s) => norm(s).split(/[^a-z0-9ñ]+/).filter(Boolean);
+const palabrasDe = (s) =>
+  norm(s)
+    .split(/[^a-z0-9ñ]+/)
+    .filter(Boolean);
 const PALABRAS_VACIAS = new Set(
   "de del la las el los en y o u a al con por para mi mis me se que un una no es su tu".split(" "),
 );
@@ -700,6 +708,26 @@ export const SolicitudNewPage = () => {
                   >
                     <MenuItem value="">General / Otro</MenuItem>
                     {SUB_TIPO_CUENTAS.map((s) => (
+                      <MenuItem key={s.value} value={s.value}>
+                        {s.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+
+              {form.subcategoria === "CORREO_OUTLOOK" && (
+                <FormControl fullWidth>
+                  <InputLabel shrink>Tipo de solicitud</InputLabel>
+                  <Select
+                    value={form.subTipo}
+                    label="Tipo de solicitud"
+                    notched
+                    displayEmpty
+                    onChange={(e) => set("subTipo", e.target.value)}
+                  >
+                    <MenuItem value="">General / Otro</MenuItem>
+                    {SUB_TIPO_CORREO.map((s) => (
                       <MenuItem key={s.value} value={s.value}>
                         {s.label}
                       </MenuItem>

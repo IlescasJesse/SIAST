@@ -149,17 +149,82 @@ const PROCESO_SEED_MAP: Record<string, ProcesoSeedInfo> = {
       { orden: 1, rolRequerido: "TECNICO_REDES", nombre: "Gestión de cuenta/dominio por Redes" },
     ],
   },
-  // CORREO_OUTLOOK (toda la subcategoría, nivel cliente)
+  // CORREO_OUTLOOK — Correo Institucional, lo atiende Soporte TI (1 paso)
   CORREO_OUTLOOK: {
-    nombre: "Soporte Correo Outlook (cliente)",
+    nombre: "Correo institucional (general)",
     tipoFlujo: "DIRECTO",
-    descripcion:
-      "Configuración y soporte del cliente Outlook en el equipo del usuario. No involucra servidor/Exchange.",
+    descripcion: "Atención general del correo institucional por Soporte TI.",
     pasos: [
       {
         orden: 1,
         rolRequerido: "TECNICO_TI",
-        nombre: "Configuración/soporte de cliente Outlook por Soporte TI",
+        nombre: "Atención de correo institucional por Soporte TI",
+      },
+    ],
+  },
+  "CORREO_OUTLOOK:CREACION_CORREO": {
+    nombre: "Creación de correo institucional",
+    tipoFlujo: "DIRECTO",
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_TI",
+        nombre: "Atención de correo institucional por Soporte TI",
+      },
+    ],
+  },
+  "CORREO_OUTLOOK:MODIFICACION_CORREO": {
+    nombre: "Modificación de correo institucional",
+    tipoFlujo: "DIRECTO",
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_TI",
+        nombre: "Atención de correo institucional por Soporte TI",
+      },
+    ],
+  },
+  "CORREO_OUTLOOK:AUMENTO_CAPACIDAD_CORREO": {
+    nombre: "Aumento de capacidad de correo institucional",
+    tipoFlujo: "DIRECTO",
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_TI",
+        nombre: "Atención de correo institucional por Soporte TI",
+      },
+    ],
+  },
+  "CORREO_OUTLOOK:RESTABLECER_2FA_CORREO": {
+    nombre: "Restablecimiento de verificación en 2 pasos",
+    tipoFlujo: "DIRECTO",
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_TI",
+        nombre: "Atención de correo institucional por Soporte TI",
+      },
+    ],
+  },
+  "CORREO_OUTLOOK:CONFIGURACION_OUTLOOK": {
+    nombre: "Configuración en Outlook",
+    tipoFlujo: "DIRECTO",
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_TI",
+        nombre: "Atención de correo institucional por Soporte TI",
+      },
+    ],
+  },
+  "EQUIPOS_DISPOSITIVOS:CONFIGURAR_IMPRESORA": {
+    nombre: "Configurar impresora (ya instalada) en equipo",
+    tipoFlujo: "DIRECTO",
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_TI",
+        nombre: "Configuración de impresora en el equipo por Soporte TI",
       },
     ],
   },

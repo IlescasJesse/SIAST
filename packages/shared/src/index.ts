@@ -383,7 +383,7 @@ export const LABEL_SUBCATEGORIA: Record<SubcategoriaTicket, string> = {
   EQUIPOS_DISPOSITIVOS: "Equipos y Dispositivos",
   RED_INTERNET: "Red e Internet",
   CUENTAS_DOMINIO: "Cuentas y Dominio Institucional",
-  CORREO_OUTLOOK: "Correo Institucional (Outlook)",
+  CORREO_OUTLOOK: "Correo Institucional",
   // Servicios Generales
   SANITARIOS: "Sanitarios",
   ILUMINACION: "Iluminación",
@@ -407,7 +407,7 @@ export const DESCRIPCION_SUBCATEGORIA: Record<SubcategoriaTicket, string> = {
   CUENTAS_DOMINIO:
     "Problemas con tu cuenta institucional: contraseña bloqueada, no puedes iniciar sesión, permisos incorrectos o creación de usuario de dominio.",
   CORREO_OUTLOOK:
-    "Configuración del correo oficial de la Secretaría de Finanzas en la aplicación Outlook.",
+    "Correo oficial de la Secretaría de Finanzas: creación, modificación, aumento de capacidad, verificación en 2 pasos y configuración en Outlook.",
   // Servicios Generales
   SANITARIOS:
     "Reporte de fallas en sanitarios, lavabos, cisternas u otras instalaciones hidráulicas del edificio.",
@@ -485,6 +485,7 @@ export const SUB_TIPO_EQUIPOS = [
     label: "Mantenimiento preventivo (Antivirus, revisión periódica)",
   },
   { value: "MANTENIMIENTO_CORRECTIVO", label: "Mantenimiento correctivo (Reparación de fallas)" },
+  { value: "CONFIGURAR_IMPRESORA", label: "Configurar impresora (ya instalada) en equipo" },
 ];
 
 // ============================================================
@@ -630,6 +631,18 @@ export const SUB_TIPO_RED = [
   { value: "SOLICITUD_ACCESO_INTERNET", label: "Solicitud de acceso a internet" },
 ];
 
+// Tipos de CORREO_OUTLOOK (Correo Institucional) — los atiende Soporte TI
+export const SUB_TIPO_CORREO = [
+  { value: "CREACION_CORREO", label: "Creación de correo institucional" },
+  { value: "MODIFICACION_CORREO", label: "Modificación de correo institucional" },
+  { value: "AUMENTO_CAPACIDAD_CORREO", label: "Aumento de capacidad del correo institucional" },
+  { value: "RESTABLECER_2FA_CORREO", label: "Restablecimiento de verificación en 2 pasos" },
+  {
+    value: "CONFIGURACION_OUTLOOK",
+    label: "Configuración en Outlook (nueva, reparación y respaldo)",
+  },
+];
+
 export const SUB_TIPO_CUENTAS = [
   { value: "CREACION_USUARIO", label: "Creación de usuario" },
   { value: "SOPORTE_DOMINIO", label: "Soporte de dominio" },
@@ -642,6 +655,7 @@ export const SUB_TIPOS_POR_SUBCATEGORIA: Record<string, { value: string; label: 
   SISTEMAS_INSTITUCIONALES: SUB_TIPO_SISTEMAS,
   RED_INTERNET: SUB_TIPO_RED,
   CUENTAS_DOMINIO: SUB_TIPO_CUENTAS,
+  CORREO_OUTLOOK: SUB_TIPO_CORREO,
 };
 
 // Subcategorías donde el tipo es obligatorio (las demás admiten "General / Otro" = sin subTipo)
