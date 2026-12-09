@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.17.0 — 2026-12-09 · MENOR
+
+- Agregar tipos de Correo Institucional y configurar impresora ya instalada en Equipos (Nueva solicitud, procesos) — Jesse Ilescas (`1fc2329`)
+
 ## v1.16.0 — 2026-12-09 · MENOR
 
 - Aplicar permisos granulares en API y menú, con candados contra escalamiento y sugerencia de ubicación más estricta (Administración) — Jesse Ilescas (`6f975b6`)
