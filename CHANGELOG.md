@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.16.0 — 2026-12-09 · MENOR
+
+- Aplicar permisos granulares en API y menú, con candados contra escalamiento y sugerencia de ubicación más estricta (Administración) — Jesse Ilescas (`6f975b6`)
+- Corregir autocompletes de ubicación y de tipo de solicitud que traían áreas por cualquier parecido (SolicitudNewPage, Perfil, Honorarios) — Jesse Ilescas (`66b2b34`)
+
 ## v1.15.1 — 2026-12-08 · ARREGLO
 
 - Corregir nombre encimado sobre la franja de la cabecera en Mi Perfil (PerfilPage) — Jesse Ilescas (`e78b5c3`)
