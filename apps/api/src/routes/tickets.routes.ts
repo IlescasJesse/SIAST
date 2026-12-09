@@ -1,7 +1,7 @@
 import { Router } from "express";
 import * as ctrl from "../controllers/tickets.controller.js";
 import { authMiddleware } from "../middleware/auth.middleware.js";
-import { requireRol } from "../middleware/roles.middleware.js";
+import { requireRol, requireRolOPermiso } from "../middleware/roles.middleware.js";
 import { subirAdjuntos } from "../middleware/upload.middleware.js";
 
 const router = Router();
@@ -9,7 +9,7 @@ const router = Router();
 router.use(authMiddleware);
 
 router.get("/", ctrl.listar);
-router.post("/", requireRol("EMPLEADO", "MESA_AYUDA", "ADMIN"), ctrl.crear);
+router.post("/", requireRolOPermiso("solicitudes.crear_empleado", "EMPLEADO", "MESA_AYUDA", "ADMIN"), ctrl.crear);
 router.get(
   "/mis-pasos",
   requireRol(
@@ -25,7 +25,7 @@ router.get(
 // Catálogo de procesos activos para cambiar el proceso desde el detalle — antes de "/:id".
 router.get(
   "/procesos",
-  requireRol(
+  requireRolOPermiso("solicitudes.asignar",
     "ADMIN",
     "MESA_AYUDA",
     "RESPONSABLE_TI",
@@ -37,7 +37,7 @@ router.get(
   ctrl.procesos,
 );
 // Extensión registrada del solicitante (Mesa/Admin al crear por un empleado).
-router.get("/solicitante/:rfc", requireRol("MESA_AYUDA", "ADMIN"), ctrl.solicitante);
+router.get("/solicitante/:rfc", requireRolOPermiso("solicitudes.crear_empleado", "MESA_AYUDA", "ADMIN"), ctrl.solicitante);
 // Detalle por folio legible (TEC-SIS-0023) — debe ir antes de "/:id".
 router.get("/folio/:folio", ctrl.obtenerPorFolio);
 // Descarga de un adjunto (valida alcance sobre su solicitud) — antes de "/:id".
@@ -50,7 +50,7 @@ router.post("/:id/adjuntos", subirAdjuntos, ctrl.adjuntar);
 
 router.patch(
   "/:id/asignar",
-  requireRol(
+  requireRolOPermiso("solicitudes.asignar",
     "ADMIN",
     "MESA_AYUDA",
     "RESPONSABLE_TI",
@@ -63,7 +63,7 @@ router.patch(
 );
 router.patch(
   "/:id/aceptar",
-  requireRol(
+  requireRolOPermiso("solicitudes.asignar",
     "ADMIN",
     "MESA_AYUDA",
     "RESPONSABLE_TI",
@@ -76,7 +76,7 @@ router.patch(
 );
 router.patch(
   "/:id/reasignar-area",
-  requireRol(
+  requireRolOPermiso("solicitudes.asignar",
     "ADMIN",
     "MESA_AYUDA",
     "RESPONSABLE_TI",
@@ -89,7 +89,7 @@ router.patch(
 );
 router.patch(
   "/:id/proceso",
-  requireRol(
+  requireRolOPermiso("solicitudes.asignar",
     "ADMIN",
     "MESA_AYUDA",
     "RESPONSABLE_TI",
@@ -107,7 +107,7 @@ router.delete("/:id/observadores/:rfc", requireRol("ADMIN", "MESA_AYUDA"), ctrl.
 router.patch("/:id/reabrir", requireRol("ADMIN"), ctrl.reabrir);
 router.patch(
   "/:id/prioridad",
-  requireRol(
+  requireRolOPermiso("solicitudes.asignar",
     "ADMIN",
     "MESA_AYUDA",
     "RESPONSABLE_TI",
@@ -120,7 +120,7 @@ router.patch(
 );
 router.patch(
   "/:id/estado",
-  requireRol(
+  requireRolOPermiso("solicitudes.cancelar",
     "ADMIN",
     "MESA_AYUDA",
     "TECNICO_TI",
@@ -147,7 +147,7 @@ router.patch(
 router.post("/:id/comentarios", subirAdjuntos, ctrl.comentar);
 router.patch(
   "/:id/pasos/:pasoId/completar",
-  requireRol(
+  requireRolOPermiso("pasos.completar_cualquiera",
     "TECNICO_TI",
     "TECNICO_REDES",
     "TECNICO_SISTEMAS",
@@ -167,7 +167,7 @@ router.patch(
 );
 router.patch(
   "/:id/pasos/:pasoId/asignar",
-  requireRol(
+  requireRolOPermiso("pasos.asignar",
     "ADMIN",
     "MESA_AYUDA",
     "RESPONSABLE_TI",

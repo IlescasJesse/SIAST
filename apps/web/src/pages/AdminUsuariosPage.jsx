@@ -37,7 +37,15 @@ import EditIcon from "@mui/icons-material/Edit";
 import PersonOffIcon from "@mui/icons-material/PersonOff";
 import PersonIcon from "@mui/icons-material/Person";
 import { getUsuarios, createUsuario, updateUsuario, desactivarUsuario } from "../api/admin.js";
-import { LABEL_ROL, LABEL_PERMISO, PERMISOS_LIST, PERMISOS_DEFAULT } from "@stf/shared";
+import {
+  LABEL_ROL,
+  LABEL_PERMISO,
+  PERMISOS_LIST,
+  PERMISOS_DEFAULT,
+  AYUDA_PERMISO,
+  PERMISOS_SIN_USO,
+} from "@stf/shared";
+import { useAuthStore } from "../store/auth.js";
 
 const ROL_GRUPOS = [
   { grupo: "General", roles: ["ADMIN", "MESA_AYUDA"] },
@@ -78,6 +86,15 @@ const EMPTY_FORM = {
 };
 
 export const AdminUsuariosPage = () => {
+  const { user } = useAuthStore();
+  // Solo un ADMIN asigna permisos y toca administradores (el API lo valida igual);
+  // quien entra por el permiso "usuarios.gestionar" gestiona al resto del personal.
+  const esAdmin = user?.rol === "ADMIN";
+  // Sin ser ADMIN solo se gestionan técnicos y gestores sin permisos extra (igual que el API)
+  const rolGestionable = (rol) => esAdmin || /^(TECNICO_|GESTOR_)/.test(rol ?? "");
+  const editable = (u) =>
+    esAdmin ||
+    (rolGestionable(u.rol) && (u.permisos ?? []).length === 0 && u.id !== user?.id);
   const [usuarios, setUsuarios] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -107,7 +124,8 @@ export const AdminUsuariosPage = () => {
 
   const abrirCrear = () => {
     setEditId(null);
-    setForm(EMPTY_FORM);
+    // Sin ser ADMIN no se puede crear Mesa de Ayuda: arranca en un rol operativo
+    setForm(esAdmin ? EMPTY_FORM : { ...EMPTY_FORM, rol: "TECNICO_TI" });
     setPermisosExpanded(false);
     setFieldErrors({});
     setError(null);
@@ -133,8 +151,14 @@ export const AdminUsuariosPage = () => {
     setDialogOpen(true);
   };
 
+  // Al cambiar de rol se conservan los permisos extra que el nuevo rol no trae ya
   const handleRolChange = (newRol) => {
-    setForm((f) => ({ ...f, rol: newRol, permisos: [] }));
+    const defaults = PERMISOS_DEFAULT[newRol] ?? [];
+    setForm((f) => ({
+      ...f,
+      rol: newRol,
+      permisos: (f.permisos ?? []).filter((p) => !defaults.includes(p)),
+    }));
   };
 
   const togglePermiso = (perm) => {
@@ -175,6 +199,13 @@ export const AdminUsuariosPage = () => {
     try {
       const payload = { ...form };
       if (editId && !payload.password) delete payload.password;
+      if (esAdmin) {
+        // Solo extras reales (sin los que ya da el rol)
+        const defaults = PERMISOS_DEFAULT[payload.rol] ?? [];
+        payload.permisos = (payload.permisos ?? []).filter((p) => !defaults.includes(p));
+      } else {
+        delete payload.permisos;
+      }
       // Eliminar areaSoporteId si viniera en payload — el backend lo deriva del rol
       delete payload.areaSoporteId;
       if (editId) {
@@ -311,23 +342,31 @@ export const AdminUsuariosPage = () => {
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
-                    <Tooltip title="Editar">
-                      <IconButton size="small" onClick={() => abrirEditar(u)}>
-                        <EditIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                    {u.activo ? (
-                      <Tooltip title="Desactivar">
-                        <IconButton size="small" color="error" onClick={() => desactivar(u)}>
-                          <PersonOffIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                    {!editable(u) ? (
+                      <Typography variant="caption" color="text.disabled">
+                        Solo un administrador
+                      </Typography>
                     ) : (
-                      <Tooltip title="Reactivar">
-                        <IconButton size="small" color="success" onClick={() => reactivar(u)}>
-                          <PersonIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                      <>
+                        <Tooltip title="Editar">
+                          <IconButton size="small" onClick={() => abrirEditar(u)}>
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        {u.activo ? (
+                          <Tooltip title="Desactivar">
+                            <IconButton size="small" color="error" onClick={() => desactivar(u)}>
+                              <PersonOffIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : (
+                          <Tooltip title="Reactivar">
+                            <IconButton size="small" color="success" onClick={() => reactivar(u)}>
+                              <PersonIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </>
                     )}
                   </TableCell>
                 </TableRow>
@@ -426,11 +465,13 @@ export const AdminUsuariosPage = () => {
                 >
                   {ROL_GRUPOS.flatMap(({ grupo, roles }) => [
                     <ListSubheader key={`h-${grupo}`}>{grupo}</ListSubheader>,
-                    ...roles.map((r) => (
-                      <MenuItem key={r} value={r}>
-                        {LABEL_ROL[r] ?? r}
-                      </MenuItem>
-                    )),
+                    ...roles
+                      .filter((r) => rolGestionable(r))
+                      .map((r) => (
+                        <MenuItem key={r} value={r}>
+                          {LABEL_ROL[r] ?? r}
+                        </MenuItem>
+                      )),
                   ])}
                 </Select>
               </FormControl>
@@ -447,51 +488,63 @@ export const AdminUsuariosPage = () => {
 
             <Divider />
 
-            {/* Permisos */}
-            <Box>
-              <Button size="small" variant="text" onClick={() => setPermisosExpanded((v) => !v)}>
-                {permisosExpanded ? "Ocultar permisos" : "Configurar permisos granulares"}
-              </Button>
-              {permisosExpanded && (
-                <Box sx={{ mt: 1, p: 1.5, bgcolor: "grey.50", borderRadius: 1 }}>
-                  <Typography variant="caption" color="text.secondary" display="block" mb={1}>
-                    Los permisos marcados en gris son los defaults del rol seleccionado (no se
-                    pueden quitar aquí). Puedes agregar permisos adicionales marcando los
-                    desmarcados.
-                  </Typography>
-                  <FormGroup>
-                    {PERMISOS_LIST.map((perm) => {
-                      const isDefault = defaultsDelRol.includes(perm);
-                      const isExtra = permisosExtra.includes(perm);
-                      return (
-                        <FormControlLabel
-                          key={perm}
-                          control={
-                            <Checkbox
-                              size="small"
-                              checked={isDefault || isExtra}
-                              disabled={isDefault}
-                              onChange={() => togglePermiso(perm)}
-                            />
-                          }
-                          label={
-                            <Typography
-                              variant="body2"
-                              color={isDefault ? "text.secondary" : "text.primary"}
-                            >
-                              {LABEL_PERMISO[perm]}
-                              {isDefault && (
-                                <Chip label="del rol" size="small" sx={{ ml: 1, fontSize: 10 }} />
-                              )}
-                            </Typography>
-                          }
-                        />
-                      );
-                    })}
-                  </FormGroup>
-                </Box>
-              )}
-            </Box>
+            {/* Permisos (solo ADMIN los asigna) */}
+            {esAdmin && (
+              <Box>
+                <Button size="small" variant="text" onClick={() => setPermisosExpanded((v) => !v)}>
+                  {permisosExpanded ? "Ocultar permisos" : "Configurar permisos granulares"}
+                </Button>
+                {permisosExpanded && (
+                  <Box sx={{ mt: 1, p: 1.5, bgcolor: "grey.50", borderRadius: 1 }}>
+                    <Typography variant="caption" color="text.secondary" display="block" mb={1}>
+                      Los marcados &quot;del rol&quot; ya los tiene por su rol. Marca otros para
+                      dárselos además del rol: aplican de inmediato (el menú se actualiza al
+                      recargar la página). Responsables y técnicos ya trabajan en su área por su
+                      rol; estos permisos les dan alcance a todas las áreas.
+                    </Typography>
+                    <FormGroup>
+                      {PERMISOS_LIST.map((perm) => {
+                        const isDefault = defaultsDelRol.includes(perm);
+                        const isExtra = permisosExtra.includes(perm);
+                        const sinUso = PERMISOS_SIN_USO.includes(perm);
+                        return (
+                          <FormControlLabel
+                            key={perm}
+                            control={
+                              <Checkbox
+                                size="small"
+                                checked={isDefault || isExtra}
+                                disabled={isDefault || (sinUso && !isExtra)}
+                                onChange={() => togglePermiso(perm)}
+                              />
+                            }
+                            label={
+                              <Typography
+                                variant="body2"
+                                color={isDefault ? "text.secondary" : "text.primary"}
+                              >
+                                {LABEL_PERMISO[perm]}
+                                {isDefault && (
+                                  <Chip label="del rol" size="small" sx={{ ml: 1, fontSize: 10 }} />
+                                )}
+                                <Typography
+                                  component="span"
+                                  variant="caption"
+                                  color="text.secondary"
+                                  display="block"
+                                >
+                                  {AYUDA_PERMISO[perm]}
+                                </Typography>
+                              </Typography>
+                            }
+                          />
+                        );
+                      })}
+                    </FormGroup>
+                  </Box>
+                )}
+              </Box>
+            )}
           </Box>
         </DialogContent>
         <DialogActions>

@@ -118,6 +118,7 @@ describe("listarTickets — prioridad automática y orden de atención", () => {
       { id: 5, estado: "RESUELTO", createdAt: hace(50), prioridadManual: null },
     ];
     doble.ticket.count = async () => 5;
+    (doble.ticket as any).groupBy = async () => [];
     const r = await tickets.listarTickets(ADMIN, {});
     assert.deepEqual(
       r.tickets.map((t: any) => [t.id, t.prioridad]),
@@ -129,6 +130,25 @@ describe("listarTickets — prioridad automática y orden de atención", () => {
         [5, "BAJA"], // finalizada: al final de la lista
       ],
     );
+  });
+});
+
+describe("permisos granulares — acciones", () => {
+  it("un técnico con 'Asignar técnico a solicitud' puede cambiar la prioridad", async () => {
+    doble.ticket.findFirst = async () => ({ id: 1, subcategoria: "SANITARIOS", activo: true });
+    doble.ticket.update = async () => ({});
+    doble.historialTicket.create = async () => ({});
+    doble.ticket.findUnique = async () => null;
+    const tec = { ...TECNICO, permisos: ["solicitudes.asignar"] };
+    // No debe fallar por permisos (403); cualquier otro resultado vale
+    await tickets.actualizarPrioridad(1, "ALTA", tec).catch((e: any) => {
+      assert.notEqual(e?.status, 403);
+    });
+  });
+  it("un técnico sin el permiso no puede cambiar la prioridad (403)", async () => {
+    await assert.rejects(tickets.actualizarPrioridad(1, "ALTA", { ...TECNICO, permisos: [] }), {
+      status: 403,
+    });
   });
 });
 
@@ -216,7 +236,24 @@ describe("alcanceLecturaTickets — qué solicitudes ve cada rol", () => {
     assert.deepEqual(await alcanceLecturaTickets(MESA), {});
   });
   it("el empleado solo ve las propias (por RFC)", async () => {
-    assert.deepEqual(await alcanceLecturaTickets(EMPLEADO), { empleadoRfc: EMPLEADO.rfc });
+    assert.deepEqual(await alcanceLecturaTickets(EMPLEADO), {
+      OR: [
+        { empleadoRfc: EMPLEADO.rfc },
+        { observadores: { some: { empleadoRfc: EMPLEADO.rfc } } },
+      ],
+    });
+  });
+  it("un técnico con el permiso extra 'Ver todas' ve todas", async () => {
+    const r = await alcanceLecturaTickets({ ...TECNICO, permisos: ["solicitudes.ver_todas"] });
+    assert.deepEqual(r, {});
+  });
+  it("un técnico sin el permiso extra solo ve lo suyo", async () => {
+    const r = await alcanceLecturaTickets({ ...TECNICO, permisos: [] });
+    assert.notDeepEqual(r, {});
+  });
+  it("el empleado nunca obtiene 'Ver todas' aunque traiga el permiso", async () => {
+    const r = await alcanceLecturaTickets({ ...EMPLEADO, permisos: ["solicitudes.ver_todas"] });
+    assert.notDeepEqual(r, {});
   });
   it("el gestor de salas solo ve solicitudes de sala de juntas", async () => {
     const r = await alcanceLecturaTickets({ id: 8, rol: "GESTOR_SALAS_JUNTA", nombre: "G" } as any);

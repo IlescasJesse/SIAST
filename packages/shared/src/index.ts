@@ -715,51 +715,60 @@ export const LABEL_PERMISO: Record<Permiso, string> = {
   "reportes.generar": "Generar reportes y documentos",
 };
 
+/**
+ * Lo que cada rol ya puede hacer de forma GLOBAL (sin el permiso extra). Responsables,
+ * técnicos y gestores ya ven/asignan/atienden dentro de su área por su rol; los
+ * permisos extra les dan el alcance global (todas las áreas). Antes esta tabla decía
+ * "Ver todas" para técnicos y responsables, pero no era cierto en el API.
+ */
 export const PERMISOS_DEFAULT: Record<Rol, Permiso[]> = {
   ADMIN: [...PERMISOS_LIST],
   MESA_AYUDA: [
     "solicitudes.ver_todas",
     "solicitudes.crear_empleado",
     "solicitudes.asignar",
+    "solicitudes.cancelar",
     "pasos.asignar",
     "metricas.ver",
   ],
   EMPLEADO: [],
-  RESPONSABLE_TI: ["solicitudes.ver_todas", "solicitudes.asignar", "pasos.asignar", "metricas.ver"],
-  TECNICO_TI: ["solicitudes.ver_todas", "metricas.ver"],
-  RESPONSABLE_SISTEMAS: [
-    "solicitudes.ver_todas",
-    "solicitudes.asignar",
-    "pasos.asignar",
-    "metricas.ver",
-  ],
-  TECNICO_SISTEMAS: ["solicitudes.ver_todas", "metricas.ver"],
-  RESPONSABLE_REDES: [
-    "solicitudes.ver_todas",
-    "solicitudes.asignar",
-    "pasos.asignar",
-    "metricas.ver",
-  ],
-  TECNICO_REDES: ["solicitudes.ver_todas"],
-  RESPONSABLE_MANTENIMIENTO: [
-    "solicitudes.ver_todas",
-    "solicitudes.asignar",
-    "pasos.asignar",
-    "metricas.ver",
-  ],
-  TECNICO_ELECTRICISTA: ["solicitudes.ver_todas"],
-  TECNICO_PLOMERO: ["solicitudes.ver_todas"],
-  TECNICO_MOVILIDAD: ["solicitudes.ver_todas"],
-  RESPONSABLE_RECURSOS_MATERIALES: [
-    "solicitudes.ver_todas",
-    "solicitudes.asignar",
-    "pasos.asignar",
-    "metricas.ver",
-  ],
-  GESTOR_RECURSOS_MATERIALES: ["solicitudes.ver_todas", "recursos.gestionar", "metricas.ver"],
-  GESTOR_SALAS_JUNTA: ["solicitudes.ver_todas", "recursos.gestionar"],
-  GESTOR_RECURSOS: ["solicitudes.ver_todas", "recursos.gestionar"],
-  GESTOR_INVENTARIO: ["solicitudes.ver_todas", "recursos.gestionar", "metricas.ver"],
+  RESPONSABLE_TI: ["metricas.ver"],
+  TECNICO_TI: ["metricas.ver"],
+  RESPONSABLE_SISTEMAS: ["metricas.ver"],
+  TECNICO_SISTEMAS: ["metricas.ver"],
+  RESPONSABLE_REDES: ["metricas.ver"],
+  TECNICO_REDES: ["metricas.ver"],
+  RESPONSABLE_MANTENIMIENTO: ["metricas.ver"],
+  TECNICO_ELECTRICISTA: ["metricas.ver"],
+  TECNICO_PLOMERO: ["metricas.ver"],
+  TECNICO_MOVILIDAD: ["metricas.ver"],
+  RESPONSABLE_RECURSOS_MATERIALES: ["metricas.ver"],
+  GESTOR_RECURSOS_MATERIALES: ["recursos.gestionar"],
+  GESTOR_SALAS_JUNTA: ["recursos.gestionar"],
+  GESTOR_RECURSOS: ["recursos.gestionar"],
+  GESTOR_INVENTARIO: ["recursos.gestionar"],
+};
+
+/** Permisos que aún no tienen pantalla/acción que los use (se muestran deshabilitados). */
+export const PERMISOS_SIN_USO: Permiso[] = ["reportes.generar"];
+
+/** Qué habilita cada permiso extra (ayuda en la pantalla de usuarios). */
+export const AYUDA_PERMISO: Record<Permiso, string> = {
+  "solicitudes.ver_todas": "Ve las solicitudes de todas las áreas (solo lectura).",
+  "solicitudes.crear_empleado": "Levanta solicitudes a nombre de un empleado (como Mesa de Ayuda).",
+  "solicitudes.asignar":
+    "Acepta, reasigna de área, cambia proceso/prioridad y asigna técnico en cualquier área.",
+  "solicitudes.cancelar": "Cancela solicitudes de cualquier área.",
+  "pasos.asignar": "Asigna técnico a los pasos de cualquier área.",
+  "pasos.completar_cualquiera": "Completa pasos asignados a otros técnicos.",
+  "recursos.gestionar": "Administra el módulo de Recursos Materiales.",
+  "procesos.configurar": "Crea y edita procesos de atención (Administración → Procesos).",
+  "usuarios.gestionar":
+    "Crea y edita técnicos y gestores (no toca Admin, Mesa de Ayuda, Responsables ni asigna permisos).",
+  "metricas.ver":
+    "Entra a Métricas. Las globales solo las ven Admin y Mesa de Ayuda; responsables ven su área y los demás, solo lo suyo.",
+  "admin.acceso": "Entra a Administración: sincronización SIRH y seguridad.",
+  "reportes.generar": "Aún no se usa.",
 };
 
 export function tienePermiso(

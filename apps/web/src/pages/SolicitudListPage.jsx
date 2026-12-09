@@ -38,6 +38,7 @@ import { StatusChip } from "../components/common/StatusChip.jsx";
 import { PriorityChip } from "../components/common/PriorityChip.jsx";
 import { useAuthStore } from "../store/auth.js";
 import { useNotifStore } from "../store/notificaciones.js";
+import { puede } from "../utils/permisos.js";
 import { LABEL_SUBCATEGORIA, LABEL_CATEGORIA } from "@stf/shared";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { es } from "date-fns/locale";
@@ -244,7 +245,19 @@ export const SolicitudListPage = () => {
     return () => {
       vigente = false;
     };
-  }, [estado, prioridad, categoria, desde, hasta, q, orden, pagina, porPagina, mios, ticketsVersion]);
+  }, [
+    estado,
+    prioridad,
+    categoria,
+    desde,
+    hasta,
+    q,
+    orden,
+    pagina,
+    porPagina,
+    mios,
+    ticketsVersion,
+  ]);
 
   const conteoPestana = useMemo(() => {
     const c = data.conteos ?? {};
@@ -270,7 +283,8 @@ export const SolicitudListPage = () => {
         <Typography variant="h5" fontWeight={700}>
           Solicitudes
         </Typography>
-        {["ADMIN", "MESA_AYUDA", "EMPLEADO"].includes(user?.rol) && (
+        {(["ADMIN", "MESA_AYUDA", "EMPLEADO"].includes(user?.rol) ||
+          puede(user, "solicitudes.crear_empleado")) && (
           <Button
             variant="contained"
             startIcon={<AddIcon />}

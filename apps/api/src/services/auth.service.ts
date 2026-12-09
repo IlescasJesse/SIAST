@@ -174,6 +174,8 @@ export const loginStaff = async (usuario: string, password: string, meta: Reques
       email: user.email,
       areaSoporteId: user.areaSoporteId ?? undefined,
       rol: user.rol,
+      // Permisos extra (Usuarios → permisos granulares); el menú los usa con el rol
+      permisos: Array.isArray(user.permisos) ? user.permisos : [],
     },
   };
 };

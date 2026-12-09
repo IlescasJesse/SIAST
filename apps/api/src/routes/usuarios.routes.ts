@@ -1,7 +1,7 @@
 import { Router } from "express";
 import * as ctrl from "../controllers/usuarios.controller.js";
 import { authMiddleware } from "../middleware/auth.middleware.js";
-import { requireRol } from "../middleware/roles.middleware.js";
+import { requireRolOPermiso } from "../middleware/roles.middleware.js";
 
 const router = Router();
 
@@ -10,7 +10,7 @@ const router = Router();
 // administración de usuarios (CRUD).
 router.get("/organigrama", authMiddleware, ctrl.organigrama);
 
-router.use(authMiddleware, requireRol("ADMIN"));
+router.use(authMiddleware, requireRolOPermiso("usuarios.gestionar", "ADMIN"));
 
 router.get("/", ctrl.listar);
 router.post("/", ctrl.crear);

@@ -1,6 +1,64 @@
 import type { Request, Response, NextFunction } from "express";
 import bcrypt from "bcrypt";
 import { prisma } from "../config/database.js";
+import { PERMISOS_LIST } from "@stf/shared";
+import type { AuthRequest } from "../types/index.js";
+
+const PERMISOS_VALIDOS = new Set<string>(PERMISOS_LIST);
+
+/**
+ * Roles que puede asignar/administrar quien gestiona usuarios por permiso extra
+ * ("usuarios.gestionar") sin ser ADMIN: solo personal operativo (técnicos y gestores).
+ * Admin, Mesa de Ayuda y Responsables tienen alcance amplio: solo los toca un ADMIN.
+ */
+const ROLES_GESTIONABLES_NO_ADMIN = new Set([
+  "TECNICO_TI",
+  "TECNICO_SISTEMAS",
+  "TECNICO_REDES",
+  "TECNICO_ELECTRICISTA",
+  "TECNICO_PLOMERO",
+  "TECNICO_MOVILIDAD",
+  "GESTOR_RECURSOS_MATERIALES",
+  "GESTOR_SALAS_JUNTA",
+  "GESTOR_RECURSOS",
+  "GESTOR_INVENTARIO",
+]);
+
+/**
+ * Candados para quien gestiona usuarios sin ser ADMIN (evita escalar privilegios o tomar
+ * cuentas con más alcance): solo roles operativos, sin asignar permisos, sin editarse a
+ * sí mismo y sin tocar usuarios con rol amplio o con permisos extra. Devuelve el mensaje
+ * de error o null si puede continuar.
+ */
+async function candadoNoAdmin(
+  req: AuthRequest,
+  opciones: { objetivoId?: number; rolNuevo?: unknown; permisos?: unknown },
+): Promise<string | null> {
+  if (req.user?.rol === "ADMIN") return null;
+  if (opciones.permisos !== undefined) return "Solo un administrador puede asignar permisos";
+  if (opciones.rolNuevo !== undefined && !ROLES_GESTIONABLES_NO_ADMIN.has(String(opciones.rolNuevo))) {
+    return "Solo un administrador puede asignar ese rol";
+  }
+  if (opciones.objetivoId !== undefined) {
+    if (opciones.objetivoId === req.user?.id) return "No puedes modificar tu propio usuario aquí";
+    const objetivo = await prisma.usuario.findUnique({
+      where: { id: opciones.objetivoId },
+      select: { rol: true, permisos: true },
+    });
+    if (!objetivo) return null; // el 404 lo da la operación
+    const conPermisos = Array.isArray(objetivo.permisos) && objetivo.permisos.length > 0;
+    if (!ROLES_GESTIONABLES_NO_ADMIN.has(objetivo.rol) || conPermisos) {
+      return "Solo un administrador puede modificar a este usuario";
+    }
+  }
+  return null;
+}
+
+/** Permisos válidos y sin repetir (descarta lo que no esté en PERMISOS_LIST). */
+const limpiarPermisos = (permisos: unknown): string[] =>
+  Array.isArray(permisos)
+    ? [...new Set(permisos.filter((p): p is string => typeof p === "string" && PERMISOS_VALIDOS.has(p)))]
+    : [];
 
 const ROL_AREA_MAP: Record<string, string> = {
   RESPONSABLE_TI: "TI",
@@ -146,6 +204,12 @@ export const crear = async (req: Request, res: Response, next: NextFunction) => 
         permisos?: string[];
       };
 
+    const bloqueo = await candadoNoAdmin(req as AuthRequest, { rolNuevo: rest.rol, permisos });
+    if (bloqueo) {
+      res.status(403).json({ error: bloqueo });
+      return;
+    }
+
     // Validar campos requeridos antes de cualquier operación async
     const camposFaltantes: string[] = [];
     if (!rest.nombre?.trim()) camposFaltantes.push("nombre");
@@ -161,16 +225,20 @@ export const crear = async (req: Request, res: Response, next: NextFunction) => 
     const hashedPassword = await bcrypt.hash(password, 10);
     const areaSoporteId = await resolveAreaId(rest.rol);
 
+    // Solo campos escalares permitidos (sin asignación masiva del body)
     const usuarioCreado = await prisma.usuario.create({
       data: {
-        ...rest,
+        nombre: rest.nombre.trim(),
+        apellidos: rest.apellidos.trim(),
+        ...(rest.email !== undefined && { email: rest.email || null }),
+        ...(rest.telefono !== undefined && { telefono: rest.telefono || null }),
         usuario,
         rol: rest.rol as never,
         password: hashedPassword,
         esEmpleadoEstructura: esEmpleadoEstructura ?? false,
         empleadoId: esEmpleadoEstructura ? (empleadoId ?? null) : null,
         rfc: esEmpleadoEstructura ? (rfc ?? null) : null,
-        ...(permisos !== undefined && { permisos: permisos ?? [] }),
+        ...(permisos !== undefined && { permisos: limpiarPermisos(permisos) }),
         areaSoporteId,
       },
       select: userSelect,
@@ -202,6 +270,27 @@ export const actualizar = async (req: Request, res: Response, next: NextFunction
     const { password, usuario, esEmpleadoEstructura, empleadoId, rfc, permisos, ...rest } =
       req.body;
 
+    const objetivoId = parseId(req.params.id);
+    const esAdmin = (req as AuthRequest).user?.rol === "ADMIN";
+    // La pantalla de usuarios no envía permisos cuando quien edita no es ADMIN.
+    const bloqueo = await candadoNoAdmin(req as AuthRequest, {
+      objetivoId,
+      rolNuevo: rest.rol,
+      permisos,
+    });
+    if (bloqueo) {
+      res.status(403).json({ error: bloqueo });
+      return;
+    }
+    // Quien no es ADMIN solo cambia estos campos (sin asignación masiva del body)
+    if (!esAdmin) {
+      for (const k of Object.keys(rest)) {
+        if (!["nombre", "apellidos", "rol", "email", "telefono", "activo"].includes(k)) {
+          delete (rest as Record<string, unknown>)[k];
+        }
+      }
+    }
+
     // Validar campos que no pueden estar vacíos si vienen en el body
     if (usuario !== undefined && !usuario?.trim()) {
       res.status(400).json({ error: "El campo usuario no puede estar vacío", campos: ["usuario"] });
@@ -221,7 +310,7 @@ export const actualizar = async (req: Request, res: Response, next: NextFunction
     const data: Record<string, unknown> = { ...rest };
     if (usuario !== undefined) data.usuario = usuario.trim();
     if (password) data.password = await bcrypt.hash(password, 10);
-    if (permisos !== undefined) data.permisos = permisos;
+    if (permisos !== undefined) data.permisos = limpiarPermisos(permisos);
 
     if (esEmpleadoEstructura !== undefined) {
       data.esEmpleadoEstructura = esEmpleadoEstructura;
@@ -234,7 +323,7 @@ export const actualizar = async (req: Request, res: Response, next: NextFunction
     }
 
     const usuarioActualizado = await prisma.usuario.update({
-      where: { id: parseId(req.params.id) },
+      where: { id: objetivoId },
       data,
       select: userSelect,
     });
@@ -246,6 +335,11 @@ export const actualizar = async (req: Request, res: Response, next: NextFunction
 
 export const desactivar = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const bloqueo = await candadoNoAdmin(req as AuthRequest, { objetivoId: parseId(req.params.id) });
+    if (bloqueo) {
+      res.status(403).json({ error: bloqueo });
+      return;
+    }
     await prisma.usuario.update({
       where: { id: parseId(req.params.id) },
       data: { activo: false },

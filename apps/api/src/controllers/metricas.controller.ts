@@ -75,13 +75,20 @@ export const obtener = async (
     // 2. Role scoping — SEGURIDAD CRÍTICA (D-12, T-04-02-01)
     // Lista compartida con alcance.service (antes faltaba TECNICO_SISTEMAS aquí y
     // ese rol podía consultar las métricas globales).
-    const esRolTecnico = (ROLES_TECNICO as readonly string[]).includes(user.rol);
+    // Alcance global solo para ADMIN y MESA_AYUDA. Responsables: su área (abajo). Técnicos y
+    // cualquier otro rol que entre por el permiso "metricas.ver" (p. ej. un gestor): solo
+    // sus propias métricas (antes un rol no previsto recibía alcance global).
+    const esRolTecnico =
+      (ROLES_TECNICO as readonly string[]).includes(user.rol) ||
+      (user.rol !== "ADMIN" &&
+        user.rol !== "MESA_AYUDA" &&
+        !(ROLES_RESPONSABLE as readonly string[]).includes(user.rol));
     // Las métricas de los administradores solo las ve otro Admin.
     const verAdmins = user.rol === "ADMIN";
 
     // CR-01: TECNICO_* solo puede acceder a tipo=proceso (sus propias métricas)
     if (esRolTecnico && tipo !== "proceso") {
-      res.status(403).json({ error: "Técnicos solo pueden acceder a métricas tipo=proceso" });
+      res.status(403).json({ error: "Solo puedes consultar tus propias métricas (tipo=proceso)" });
       return;
     }
 

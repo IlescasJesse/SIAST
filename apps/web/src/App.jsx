@@ -62,9 +62,11 @@ import { OrganigramaPage } from "./pages/OrganigramaPage.jsx";
 import { RecursosPage } from "./pages/RecursosPage.jsx";
 import { AdminPage } from "./pages/AdminPage.jsx";
 import { MetricasPage } from "./pages/MetricasPage.jsx";
+import { accesoPor } from "./utils/permisos.js";
 
 // Ruta protegida: redirige a /login preservando la ruta actual como ?redirect=
-const ProtectedRoute = ({ roles }) => {
+// `permisos`: también entra quien tenga alguno de esos permisos (default o extra).
+const ProtectedRoute = ({ roles, permisos }) => {
   const { user, token } = useAuthStore();
   const location = useLocation();
   if (!token || !user) {
@@ -72,7 +74,7 @@ const ProtectedRoute = ({ roles }) => {
       location.pathname !== "/" ? `?redirect=${encodeURIComponent(location.pathname)}` : "";
     return <Navigate to={`/login${redirectParam}`} replace />;
   }
-  if (roles && !roles.includes(user.rol)) return <Navigate to="/" replace />;
+  if (roles && !accesoPor(user, roles, permisos ?? [])) return <Navigate to="/" replace />;
   // Empleado con perfil incompleto (feedback staff P3-9) — bloquea el resto de
   // la app hasta que capture correo (institucional o personal) y ubicación.
   if (
@@ -118,6 +120,7 @@ export const App = () => {
                       "GESTOR_INVENTARIO",
                       "RESPONSABLE_RECURSOS_MATERIALES",
                     ]}
+                    permisos={["recursos.gestionar"]}
                   />
                 }
               >
@@ -176,6 +179,7 @@ export const App = () => {
                       "TECNICO_PLOMERO",
                       "TECNICO_MOVILIDAD",
                     ]}
+                    permisos={["metricas.ver"]}
                   />
                 }
               >
@@ -217,7 +221,6 @@ export const App = () => {
 
               {/* Usuarios — mantener ruta legacy para compatibilidad */}
               <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
-                <Route path="/usuarios" element={<UsuariosPage />} />
                 <Route
                   path="/admin/areas"
                   element={
@@ -226,7 +229,23 @@ export const App = () => {
                     </PageErrorBoundary>
                   }
                 />
-                {/* Módulo de Administración */}
+              </Route>
+              <Route
+                element={
+                  <ProtectedRoute roles={["ADMIN"]} permisos={["usuarios.gestionar"]} />
+                }
+              >
+                <Route path="/usuarios" element={<UsuariosPage />} />
+              </Route>
+              {/* Módulo de Administración: cada pestaña según su permiso */}
+              <Route
+                element={
+                  <ProtectedRoute
+                    roles={["ADMIN"]}
+                    permisos={["admin.acceso", "usuarios.gestionar", "procesos.configurar"]}
+                  />
+                }
+              >
                 <Route
                   path="/admin"
                   element={

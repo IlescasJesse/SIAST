@@ -19,6 +19,8 @@ import {
   obtenerAreaSoporteUsuario,
   alcanceLecturaTickets,
   verificarLecturaTicket,
+  alcanceGlobal,
+  tiene,
   subcategoriasGestor,
 } from "./alcance.service.js";
 import { adjuntoSelect, datosAdjuntos, validarFirmas } from "./adjuntos.service.js";
@@ -641,7 +643,10 @@ export const obtenerTicketPorFolio = async (folioParam: string, user: JwtPayload
 
 /** Override manual de prioridad — Mesa de Ayuda y Responsables de área (feedback de staff 2026-08-12). */
 export const actualizarPrioridad = async (id: number, prioridad: string, user: JwtPayload) => {
-  if (!ROLES_PRIORIDAD_MANUAL.includes(user.rol as (typeof ROLES_PRIORIDAD_MANUAL)[number])) {
+  if (
+    !ROLES_PRIORIDAD_MANUAL.includes(user.rol as (typeof ROLES_PRIORIDAD_MANUAL)[number]) &&
+    !tiene(user, "solicitudes.asignar")
+  ) {
     throw Object.assign(new Error("Sin permisos para cambiar la prioridad"), { status: 403 });
   }
   if (!PRIORIDADES_VALIDAS.has(prioridad)) {
@@ -702,9 +707,16 @@ const CATEGORIA_POR_SUBCATEGORIA: Record<string, string> = {
 };
 
 // Verifica que el usuario pueda actuar (aceptar/reasignar) sobre el área actual del ticket:
-// ADMIN/MESA_AYUDA sin restricción; RESPONSABLE_* solo si el ticket pertenece a su área.
-async function verificarAccesoAreaTicket(ticketSubcategoria: string, user: JwtPayload) {
+// ADMIN/MESA_AYUDA (o permiso extra "solicitudes.asignar") sin restricción;
+// RESPONSABLE_* solo si el ticket pertenece a su área.
+async function verificarAccesoAreaTicket(
+  ticketSubcategoria: string,
+  user: JwtPayload,
+  // false: solo por rol (cambiar estado/resolver no lo abre el permiso de asignar)
+  usarPermisoAsignar = true,
+) {
   if (esStaffGlobal(user.rol)) return;
+  if (usarPermisoAsignar && tiene(user, "solicitudes.asignar")) return;
   if (!esResponsable(user.rol)) {
     throw Object.assign(new Error("Sin permisos para esta acción"), { status: 403 });
   }
@@ -1093,7 +1105,7 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
   // Admin como asignado: sirve para cualquier categoría, pero solo lo asigna
   // Admin / Mesa de Ayuda (un responsable no puede mandarle trabajo a un admin).
   const asignadoEsAdmin = tecnico.rol === "ADMIN";
-  if (asignadoEsAdmin && !esStaffGlobal(user.rol)) {
+  if (asignadoEsAdmin && !alcanceGlobal(user, "solicitudes.asignar")) {
     throw Object.assign(new Error("Solo Admin o Mesa de Ayuda pueden asignar a un administrador"), {
       status: 403,
     });
@@ -1103,7 +1115,7 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
   const asignadoEsResponsable = esResponsable(tecnico.rol);
   if (asignadoEsResponsable) {
     const cubre = await responsablePuedeAtender(tecnico.id, { subcategoria: ticket.subcategoria });
-    if (!cubre && !esStaffGlobal(user.rol)) {
+    if (!cubre && !alcanceGlobal(user, "solicitudes.asignar")) {
       throw Object.assign(new Error("Ese responsable no pertenece al área de esta solicitud"), {
         status: 403,
       });
@@ -1127,7 +1139,7 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
   if (
     !asignadoEsAdmin &&
     !asignadoEsResponsable &&
-    !esStaffGlobal(user.rol) &&
+    !alcanceGlobal(user, "solicitudes.asignar") &&
     rolesPermitidos.length > 0 &&
     !rolesPermitidos.includes(tecnico.rol)
   ) {
@@ -1141,7 +1153,11 @@ export const asignarTicket = async (id: number, tecnicoId: number, user: JwtPayl
   }
 
   // Guard: si el usuario es RESPONSABLE_*, verificar que el técnico pertenece a su área
-  if (esResponsable(user.rol) && !asignadoEsResponsable) {
+  if (
+    esResponsable(user.rol) &&
+    !asignadoEsResponsable &&
+    !alcanceGlobal(user, "solicitudes.asignar")
+  ) {
     const areaSoporte = await obtenerAreaSoporteUsuario(user.id);
     if (!areaSoporte) {
       throw Object.assign(new Error("Responsable sin área asignada"), { status: 403 });
@@ -1220,7 +1236,12 @@ export const cambiarEstado = async (
   if (!ticket) throw Object.assign(new Error("Solicitud no encontrada"), { status: 404 });
 
   // ── Guards de propiedad / alcance (IDOR) ─────────────────────────────────
-  if (user.rol === "EMPLEADO") {
+  // Permiso extra "Cancelar cualquier solicitud" (staff): cancela sin restricción de área.
+  const cancelaGlobal =
+    body.estado === "CANCELADO" && user.rol !== "EMPLEADO" && tiene(user, "solicitudes.cancelar");
+  if (cancelaGlobal) {
+    // sin restricción de alcance para cancelar
+  } else if (user.rol === "EMPLEADO") {
     // El empleado solo puede cancelar SU solicitud mientras sigue ABIERTA (mismo
     // criterio que muestra la UI); cualquier otra transición es del staff.
     if (ticket.empleadoRfc !== user.rfc) {
@@ -1255,8 +1276,9 @@ export const cambiarEstado = async (
     }
   } else {
     // ADMIN / MESA_AYUDA sin restricción; RESPONSABLE_* solo su área (por subcategoría).
-    // Cualquier otro rol → 403 dentro de verificarAccesoAreaTicket.
-    await verificarAccesoAreaTicket(ticket.subcategoria, user);
+    // Cualquier otro rol → 403 dentro de verificarAccesoAreaTicket. El permiso extra de
+    // asignar NO abre cambiar estado/resolver en otras áreas (solo cancelar, arriba).
+    await verificarAccesoAreaTicket(ticket.subcategoria, user, false);
   }
 
   const permitidos = TRANSICIONES[ticket.estado] ?? [];
@@ -1451,15 +1473,22 @@ export const completarPaso = async (
       status: 400,
     });
   }
-  // Validar identidad del técnico, no solo el rol (D-09)
-  if (paso.tecnicoId !== user.id) {
+  // Validar identidad del técnico, no solo el rol (D-09). Excepción: permiso extra
+  // "Completar pasos de otros técnicos".
+  const completaCualquiera = tiene(user, "pasos.completar_cualquiera");
+  if (paso.tecnicoId !== user.id && !completaCualquiera) {
     throw Object.assign(new Error("Solo el técnico asignado puede completar este paso"), {
       status: 403,
     });
   }
   // Un ADMIN asignado al paso lo completa aunque no tenga el rol técnico requerido.
   // Igual un responsable de área asignado al paso (él lo atendió).
-  if (paso.rolRequerido !== user.rol && user.rol !== "ADMIN" && !esResponsable(user.rol)) {
+  if (
+    paso.rolRequerido !== user.rol &&
+    user.rol !== "ADMIN" &&
+    !esResponsable(user.rol) &&
+    !completaCualquiera
+  ) {
     throw Object.assign(new Error("No tienes el rol requerido para completar este paso"), {
       status: 403,
     });
@@ -1548,7 +1577,7 @@ export const asignarPaso = async (
   // Guard de área: ADMIN/MESA sin restricción. Un RESPONSABLE_* solo asigna pasos
   // que requieren un rol de SU área (rolesIncluidos) — así en flujos multi-área
   // (p. ej. EQUIPOS_DISPOSITIVOS: TI → Redes) cada responsable asigna a su gente.
-  if (!esStaffGlobal(user.rol)) {
+  if (!alcanceGlobal(user, "pasos.asignar")) {
     if (!esResponsable(user.rol)) {
       throw Object.assign(new Error("Sin permisos para esta acción"), { status: 403 });
     }
@@ -1607,7 +1636,7 @@ export const asignarPaso = async (
   if (!tecnico) throw Object.assign(new Error("Técnico no encontrado"), { status: 404 });
   // Admin como asignado: lo permite solo Admin / Mesa de Ayuda (no los responsables).
   if (tecnico.rol === "ADMIN") {
-    if (!esStaffGlobal(user.rol)) {
+    if (!alcanceGlobal(user, "pasos.asignar")) {
       throw Object.assign(
         new Error("Solo Admin o Mesa de Ayuda pueden asignar a un administrador"),
         { status: 403 },
@@ -1617,12 +1646,12 @@ export const asignarPaso = async (
     // Responsable de área atendiendo el paso: su área debe incluir el rol del paso
     // (Admin / Mesa pueden dárselo a cualquier responsable).
     const cubre = await responsablePuedeAtender(tecnico.id, { rolRequerido: paso.rolRequerido });
-    if (!cubre && !esStaffGlobal(user.rol)) {
+    if (!cubre && !alcanceGlobal(user, "pasos.asignar")) {
       throw Object.assign(new Error("Ese responsable no pertenece al área de este paso"), {
         status: 403,
       });
     }
-  } else if (esStaffGlobal(user.rol)) {
+  } else if (alcanceGlobal(user, "pasos.asignar")) {
     // Admin / Mesa de Ayuda: técnico de cualquier área (casos aislados).
     if (!esTecnico(tecnico.rol) && !esGestor(tecnico.rol)) {
       throw Object.assign(new Error("El usuario seleccionado no es técnico ni gestor"), {

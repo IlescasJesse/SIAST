@@ -10,18 +10,34 @@ import { useAuthStore } from "../../store/auth.js";
 import { useNotifStore } from "../../store/notificaciones.js";
 import { Sidebar } from "./Sidebar.jsx";
 import { NotificationCenter } from "../Notifications/NotificationCenter.jsx";
+import { getPerfil } from "../../api/usuarios.js";
 import backgroundImg from "../../img/background-img.jpg";
 
 const DRAWER_W = 220;
 
 export const AppShell = () => {
   const navigate = useNavigate();
-  const { user, logout } = useAuthStore();
+  const { user, logout, updateUser } = useAuthStore();
   const { conectar, desconectar } = useNotifStore();
   const theme = useTheme();
 
   useEffect(() => {
     if (user) conectar(user);
+  }, [user?.id]);
+
+  // Staff: refresca los permisos extra (los cambia el admin sin que el usuario vuelva a
+  // iniciar sesión). El API los valida igual en cada petición; esto actualiza el menú.
+  useEffect(() => {
+    if (!user || user.rol === "EMPLEADO") return;
+    getPerfil()
+      .then((p) => {
+        const permisos = Array.isArray(p?.permisos) ? p.permisos : [];
+        if (JSON.stringify(permisos) !== JSON.stringify(user.permisos ?? [])) {
+          updateUser({ permisos });
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const [mobileOpen, setMobileOpen] = useState(false);

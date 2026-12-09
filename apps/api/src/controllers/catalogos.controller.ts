@@ -15,7 +15,7 @@ import type { AuthRequest } from "../types/index.js";
 import {
   ROLES_RESPONSABLE,
   esResponsable,
-  esStaffGlobal,
+  alcanceGlobal,
   obtenerAreaSoporteUsuario,
 } from "../services/alcance.service.js";
 
@@ -52,7 +52,10 @@ export const tecnicos = async (req: AuthRequest, res: Response, next: NextFuncti
     // Solo quien asigna técnicos (ADMIN, MESA_AYUDA, RESPONSABLE_*) necesita este
     // catálogo. Para el resto se devuelve lista vacía (no 403) porque
     // SolicitudDetailPage lo pide para cualquier rol junto con la solicitud.
-    if (!esStaffGlobal(user.rol) && !esResponsable(user.rol)) {
+    // Permiso extra de asignar (solicitudes o pasos) = mismo catálogo que Mesa de Ayuda
+    const asignaGlobal =
+      alcanceGlobal(user, "solicitudes.asignar") || alcanceGlobal(user, "pasos.asignar");
+    if (!asignaGlobal && !esResponsable(user.rol)) {
       res.json({ data: [] });
       return;
     }
@@ -79,14 +82,14 @@ export const tecnicos = async (req: AuthRequest, res: Response, next: NextFuncti
     // RESPONSABLE_SISTEMAS veía también a los técnicos de TI y Redes.
     let rolesVisibles = rolesPermitidos;
     const areaPropia = esResponsable(user.rol) ? await obtenerAreaSoporteUsuario(user.id) : null;
-    if (esResponsable(user.rol)) {
+    if (esResponsable(user.rol) && !asignaGlobal) {
       const rolesArea = areaPropia?.rolesIncluidos ?? [];
       rolesVisibles = rolesPermitidos.filter((r) => rolesArea.includes(r));
     }
 
     // Admin / Mesa de Ayuda también pueden asignar solicitudes a los administradores
     // (sirven para cualquier categoría). Los responsables no los ven.
-    if (esStaffGlobal(user.rol)) {
+    if (asignaGlobal) {
       rolesVisibles = [...rolesVisibles, "ADMIN"];
     }
 
@@ -854,7 +857,26 @@ const STOPWORDS = new Set([
   "COORDINACION",
   "COORDINACIÓN",
   "UNIDAD",
+  // Palabras genéricas que comparten muchas adscripciones: hacían que cualquier área
+  // ("RECURSOS MATERIALES", "… GENERAL") saliera como sugerida por una sola coincidencia
+  "GENERAL",
+  "SUBSECRETARIA",
+  "SUBDIRECCION",
+  "JEFATURA",
+  "OFICINA",
+  "AREA",
+  "RECURSOS",
+  "FINANZAS",
+  "ESTADO",
+  "OAXACA",
+  "GOBIERNO",
+  "ADMINISTRACION",
+  "ADMINISTRATIVA",
+  "ADMINISTRATIVO",
 ]);
+
+/** Similitud mínima para marcar un área como "sugerida" (antes bastaba cualquier > 0). */
+const UMBRAL_SUGERIDA = 0.5;
 
 const tokenizar = (texto: string): Set<string> =>
   new Set(
@@ -911,11 +933,14 @@ export const areasSugeridas = async (req: AuthRequest, res: Response, next: Next
     }
 
     const tokensEmpleado = tokenizar(empleado.adscripcion);
-    const data = areas
-      .map((a) => {
-        const tokensArea = tokenizar(a.adscripcionNombre ?? a.label);
-        return { ...a, score: similitud(tokensEmpleado, tokensArea) };
-      })
+    const conScore = areas.map((a) => {
+      const tokensArea = tokenizar(a.adscripcionNombre ?? a.label);
+      return { ...a, score: similitud(tokensEmpleado, tokensArea) };
+    });
+    // Solo coincidencias fuertes cuentan como sugerencia; el resto conserva el orden por
+    // piso/nombre (antes una sola palabra en común subía el área al inicio).
+    const data = conScore
+      .map((a) => ({ ...a, score: a.score >= UMBRAL_SUGERIDA ? a.score : 0 }))
       .sort((a, b) => b.score - a.score);
 
     res.json({ data, actual: empleado.areaId });

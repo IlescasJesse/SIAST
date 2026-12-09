@@ -1,5 +1,6 @@
 import type { Response, NextFunction } from "express";
-import type { Rol } from "@stf/shared";
+import type { Permiso, Rol } from "@stf/shared";
+import { tienePermiso } from "@stf/shared";
 import type { AuthRequest } from "../types/index.js";
 import { prisma } from "../config/database.js";
 
@@ -15,6 +16,24 @@ export const requireRol =
   (...roles: Rol[]) =>
   (req: AuthRequest, res: Response, next: NextFunction): void => {
     if (!req.user || !roles.includes(req.user.rol)) {
+      res.status(403).json({ error: "Sin permisos para esta acción" });
+      return;
+    }
+    next();
+  };
+
+/**
+ * Pasa si el rol está en la lista O si el usuario tiene el permiso (por default de su rol
+ * o como permiso extra asignado en Usuarios). Requiere authMiddleware antes.
+ */
+export const requireRolOPermiso =
+  (perm: Permiso, ...roles: Rol[]) =>
+  (req: AuthRequest, res: Response, next: NextFunction): void => {
+    const user = req.user;
+    if (
+      !user ||
+      (!roles.includes(user.rol) && !tienePermiso(user.rol, user.permisos as Permiso[], perm))
+    ) {
       res.status(403).json({ error: "Sin permisos para esta acción" });
       return;
     }

@@ -6,12 +6,42 @@ import * as usuariosCtrl from "../controllers/usuarios.controller.js";
 import * as seguridadCtrl from "../controllers/admin-seguridad.controller.js";
 import * as mueblesCtrl from "../controllers/muebles.controller.js";
 import { authMiddleware } from "../middleware/auth.middleware.js";
-import { requireRol } from "../middleware/roles.middleware.js";
+import { requireRolOPermiso } from "../middleware/roles.middleware.js";
 import { prisma } from "../config/database.js";
+import { tiene } from "../services/alcance.service.js";
+import type { AuthRequest } from "../types/index.js";
 
 const router = Router();
 
-router.use(authMiddleware, requireRol("ADMIN"));
+router.use(authMiddleware);
+
+// Cada sección exige ADMIN o su permiso extra (Usuarios → permisos granulares).
+const accesoAdmin = requireRolOPermiso("admin.acceso", "ADMIN");
+const gestionProcesos = requireRolOPermiso("procesos.configurar", "ADMIN");
+const gestionUsuarios = requireRolOPermiso("usuarios.gestionar", "ADMIN");
+// Muebles (editor de Áreas): solo ADMIN, como la pantalla /admin/areas
+const soloAdminReal = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (req.user?.rol !== "ADMIN") {
+    res.status(403).json({ error: "Sin permisos para esta acción" });
+    return;
+  }
+  next();
+};
+// Catálogo de áreas de soporte: lo usan las pantallas de Usuarios y Procesos
+const verAreasSoporte = (req: AuthRequest, res: Response, next: NextFunction) => {
+  const u = req.user;
+  const ok =
+    !!u &&
+    (u.rol === "ADMIN" ||
+      tiene(u, "usuarios.gestionar") ||
+      tiene(u, "procesos.configurar") ||
+      tiene(u, "admin.acceso"));
+  if (!ok) {
+    res.status(403).json({ error: "Sin permisos para esta acción" });
+    return;
+  }
+  next();
+};
 
 const listarAreasSoporte = async (_req: Request, res: Response, next: NextFunction) => {
   try {
@@ -26,37 +56,37 @@ const listarAreasSoporte = async (_req: Request, res: Response, next: NextFuncti
 };
 
 // ── SIRH ─────────────────────────────────────────────────────────────────────
-router.get("/sirh/status", adminCtrl.sirhSyncStatus);
-router.post("/sirh/sync", adminCtrl.sirhSyncNow);
-router.get("/sirh/empleados", adminCtrl.sirhEmpleados);
+router.get("/sirh/status", accesoAdmin, adminCtrl.sirhSyncStatus);
+router.post("/sirh/sync", accesoAdmin, adminCtrl.sirhSyncNow);
+router.get("/sirh/empleados", accesoAdmin, adminCtrl.sirhEmpleados);
 
 // ── Procesos de flujo ─────────────────────────────────────────────────────────
-router.get("/procesos", procesosCtrl.listar);
-router.get("/procesos/:id", procesosCtrl.obtener);
-router.post("/procesos", procesosCtrl.crear);
-router.put("/procesos/:id", procesosCtrl.actualizar);
-router.patch("/procesos/:id/toggle", procesosCtrl.toggleActivo);
+router.get("/procesos", gestionProcesos, procesosCtrl.listar);
+router.get("/procesos/:id", gestionProcesos, procesosCtrl.obtener);
+router.post("/procesos", gestionProcesos, procesosCtrl.crear);
+router.put("/procesos/:id", gestionProcesos, procesosCtrl.actualizar);
+router.patch("/procesos/:id/toggle", gestionProcesos, procesosCtrl.toggleActivo);
 
 // ── Usuarios (movido aquí desde /api/usuarios) ────────────────────────────────
-router.get("/usuarios", usuariosCtrl.listar);
-router.post("/usuarios", usuariosCtrl.crear);
-router.get("/usuarios/:id", usuariosCtrl.obtener);
-router.patch("/usuarios/:id", usuariosCtrl.actualizar);
-router.delete("/usuarios/:id", usuariosCtrl.desactivar);
+router.get("/usuarios", gestionUsuarios, usuariosCtrl.listar);
+router.post("/usuarios", gestionUsuarios, usuariosCtrl.crear);
+router.get("/usuarios/:id", gestionUsuarios, usuariosCtrl.obtener);
+router.patch("/usuarios/:id", gestionUsuarios, usuariosCtrl.actualizar);
+router.delete("/usuarios/:id", gestionUsuarios, usuariosCtrl.desactivar);
 
 // ── Áreas de Soporte ──────────────────────────────────────────────────────────
-router.get("/areas-soporte", listarAreasSoporte);
+router.get("/areas-soporte", verAreasSoporte, listarAreasSoporte);
 
 // ── Muebles (cubículos, escritorios, salas dentro de un área) ─────────────────
-router.get("/areas/:areaId/muebles", mueblesCtrl.listarMuebles);
-router.post("/areas/:areaId/muebles", mueblesCtrl.crearMueble);
-router.post("/areas/:areaId/muebles/fila", mueblesCtrl.crearFilaMuebles);
-router.put("/muebles/:id", mueblesCtrl.actualizarMueble);
-router.delete("/muebles/:id", mueblesCtrl.eliminarMueble);
+router.get("/areas/:areaId/muebles", soloAdminReal, mueblesCtrl.listarMuebles);
+router.post("/areas/:areaId/muebles", soloAdminReal, mueblesCtrl.crearMueble);
+router.post("/areas/:areaId/muebles/fila", soloAdminReal, mueblesCtrl.crearFilaMuebles);
+router.put("/muebles/:id", soloAdminReal, mueblesCtrl.actualizarMueble);
+router.delete("/muebles/:id", soloAdminReal, mueblesCtrl.eliminarMueble);
 
 // ── Seguridad: logs de acceso y sesiones activas ──────────────────────────────
-router.get("/logs-acceso", seguridadCtrl.listarLogs);
-router.get("/sesiones", seguridadCtrl.listarSesiones);
-router.delete("/sesiones/:id", seguridadCtrl.cerrarSesionAdmin);
+router.get("/logs-acceso", accesoAdmin, seguridadCtrl.listarLogs);
+router.get("/sesiones", accesoAdmin, seguridadCtrl.listarSesiones);
+router.delete("/sesiones/:id", accesoAdmin, seguridadCtrl.cerrarSesionAdmin);
 
 export default router;

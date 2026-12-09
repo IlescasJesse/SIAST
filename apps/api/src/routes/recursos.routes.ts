@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authMiddleware } from "../middleware/auth.middleware.js";
-import { requireRol } from "../middleware/roles.middleware.js";
+import { requireRolOPermiso } from "../middleware/roles.middleware.js";
 import * as ctrl from "../controllers/recursos.controller.js";
 
 const router = Router();
@@ -21,21 +21,21 @@ const ROLES_GESTOR_RECURSOS = [
 // ── Asignaciones (antes de /:id para evitar conflictos) ──────────────────────
 router.get(
   "/asignaciones",
-  requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
+  requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
   ctrl.listarAsignaciones,
 );
 
-router.post("/asignaciones", requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.crearAsignacion);
+router.post("/asignaciones", requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.crearAsignacion);
 
 router.patch(
   "/asignaciones/:id",
-  requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS),
+  requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS),
   ctrl.actualizarAsignacion,
 );
 
 router.get(
   "/asignaciones/:id/orden-salida",
-  requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
+  requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
   ctrl.ordenSalida,
 );
 
@@ -43,43 +43,43 @@ router.get(
 // IMPORTANTE: /unidades/by-serie/:serie debe ir ANTES de /unidades/:id
 router.get(
   "/unidades/by-serie/:serie",
-  requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
+  requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
   ctrl.buscarUnidadPorSerie,
 );
 
-router.patch("/unidades/:id", requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.actualizarUnidad);
+router.patch("/unidades/:id", requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.actualizarUnidad);
 
-router.delete("/unidades/:id", requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.eliminarUnidad);
+router.delete("/unidades/:id", requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.eliminarUnidad);
 
 // ── Catálogo (CRUD de tipos de recurso) ──────────────────────────────────────
 router.get(
   "/",
-  requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
+  requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
   ctrl.listarCatalogos,
 );
 
 router.get(
   "/:id",
-  requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
+  requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
   ctrl.obtenerCatalogo,
 );
 
 router.get(
   "/:catalogoId/unidades",
-  requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
+  requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS, "RESPONSABLE_RECURSOS_MATERIALES"),
   ctrl.listarUnidades,
 );
 
 // ── Catálogo (solo escritura para ADMIN y GESTOR) ─────────────────────────────
-router.post("/", requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.crearCatalogo);
+router.post("/", requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.crearCatalogo);
 
-router.patch("/:id", requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.actualizarCatalogo);
+router.patch("/:id", requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.actualizarCatalogo);
 
-router.delete("/:id", requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.eliminarCatalogo);
+router.delete("/:id", requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS), ctrl.eliminarCatalogo);
 
 router.post(
   "/:catalogoId/unidades",
-  requireRol("ADMIN", ...ROLES_GESTOR_RECURSOS),
+  requireRolOPermiso("recursos.gestionar", "ADMIN", ...ROLES_GESTOR_RECURSOS),
   ctrl.crearUnidad,
 );
 

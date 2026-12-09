@@ -1,6 +1,7 @@
 import type { Prisma, SubcategoriaTicket } from "@prisma/client";
 import { prisma } from "../config/database.js";
 import type { JwtPayload } from "../types/index.js";
+import { tienePermiso, type Permiso } from "@stf/shared";
 
 // ============================================================
 // ALCANCE POR ROL — qué solicitudes puede ver/operar cada rol.
@@ -54,6 +55,17 @@ export const esTecnico = (rol: string) => (ROLES_TECNICO as readonly string[]).i
 export const esGestor = (rol: string) => (ROLES_GESTOR as readonly string[]).includes(rol);
 export const esStaffGlobal = (rol: string) => rol === "ADMIN" || rol === "MESA_AYUDA";
 
+/** ¿Tiene el permiso (default del rol o extra asignado en Usuarios)? */
+export const tiene = (user: JwtPayload, perm: Permiso) =>
+  tienePermiso(user.rol, (user.permisos ?? []) as Permiso[], perm);
+
+/**
+ * Actúa sin restricción de área para la acción del permiso: Admin / Mesa de Ayuda, o
+ * cualquier usuario con ese permiso extra (p. ej. "solicitudes.asignar").
+ */
+export const alcanceGlobal = (user: JwtPayload, perm: Permiso) =>
+  esStaffGlobal(user.rol) || tiene(user, perm);
+
 /** Filtro que no coincide con ningún ticket (default-deny). */
 const NINGUNO: Prisma.TicketWhereInput = { id: { in: [] } };
 
@@ -100,6 +112,8 @@ export async function obtenerAreaSoporteUsuario(
  */
 export async function alcanceLecturaTickets(user: JwtPayload): Promise<Prisma.TicketWhereInput> {
   if (esStaffGlobal(user.rol)) return {};
+  // Permiso extra "Ver todas las solicitudes" (solo staff; el empleado nunca lo tiene)
+  if (user.rol !== "EMPLEADO" && tiene(user, "solicitudes.ver_todas")) return {};
   // EMPLEADO: las propias y las que observa (agregado como observador por Admin/Mesa)
   if (user.rol === "EMPLEADO") {
     return user.rfc

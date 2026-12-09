@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { prisma } from "../config/database.js";
+import type { AuthRequest } from "../types/index.js";
 
 // ── Logs de acceso ────────────────────────────────────────────────────────────
 export const listarLogs = async (req: Request, res: Response, next: NextFunction) => {
@@ -61,6 +62,17 @@ export const listarSesiones = async (_req: Request, res: Response, next: NextFun
 export const cerrarSesionAdmin = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number(req.params.id);
+    // Con el permiso "admin.acceso" (sin ser ADMIN) no se cierran sesiones de administradores
+    if ((req as AuthRequest).user?.rol !== "ADMIN") {
+      const sesion = await prisma.sesion.findUnique({
+        where: { id },
+        select: { usuario: { select: { rol: true } } },
+      });
+      if (sesion?.usuario?.rol === "ADMIN") {
+        res.status(403).json({ error: "Solo un administrador puede cerrar la sesión de otro administrador" });
+        return;
+      }
+    }
     await prisma.sesion.update({ where: { id }, data: { activa: false } });
     res.json({ ok: true });
   } catch (err) {

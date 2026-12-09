@@ -58,6 +58,7 @@ import {
   quitarObservador,
 } from "../api/solicitudes.js";
 import { getTecnicos, getDisponibilidadTecnico } from "../api/catalogos.js";
+import { puede } from "../utils/permisos.js";
 import { StatusChip } from "../components/common/StatusChip.jsx";
 import { PriorityChip } from "../components/common/PriorityChip.jsx";
 import { useAdjuntos, AdjuntosSelector, AdjuntosLista } from "../components/common/Adjuntos.jsx";
@@ -313,7 +314,11 @@ export const SolicitudDetailPage = () => {
       // Cargar técnicos filtrados por la categoría de la solicitud
       const tec = await getTecnicos(s.categoria, s.subcategoria);
       setTecnicos(tec.data ?? []);
-      if (["ADMIN", "MESA_AYUDA"].includes(user?.rol)) {
+      if (
+        ["ADMIN", "MESA_AYUDA"].includes(user?.rol) ||
+        puede(user, "solicitudes.asignar") ||
+        puede(user, "pasos.asignar")
+      ) {
         const todos = await getTecnicos();
         setTecnicosTodos(todos.data ?? []);
       }
@@ -570,11 +575,16 @@ export const SolicitudDetailPage = () => {
     "TECNICO_MOVILIDAD",
     "GESTOR_RECURSOS_MATERIALES",
     ...ROLES_RESPONSABLE_O_STAFF,
-  ].includes(user?.rol);
+  ].includes(user?.rol) ||
+    puede(user, "solicitudes.asignar") ||
+    puede(user, "solicitudes.cancelar");
   // Cualquier usuario que puede ver la solicitud la comenta (staff, solicitante, honorarios)
   const canComentar = !!user;
-  const puedeAsignarPaso = ROLES_RESPONSABLE_O_STAFF.includes(user?.rol);
-  const puedeTriage = ROLES_RESPONSABLE_O_STAFF.includes(user?.rol);
+  // Rol de responsable/staff o permiso extra (Administración → Usuarios → permisos)
+  const puedeAsignarPaso =
+    ROLES_RESPONSABLE_O_STAFF.includes(user?.rol) || puede(user, "pasos.asignar");
+  const puedeTriage =
+    ROLES_RESPONSABLE_O_STAFF.includes(user?.rol) || puede(user, "solicitudes.asignar");
   const pendienteAceptacion =
     puedeTriage && !solicitud.aceptadoEn && solicitud.estado !== "CANCELADO";
   // El atajo directo a RESUELTO (saltando EN_PROGRESO) es solo para Mesa de Ayuda/
@@ -599,7 +609,10 @@ export const SolicitudDetailPage = () => {
   const solicitudCerrada = ["RESUELTO", "CANCELADO"].includes(solicitud.estado);
   const { pasos, labels } = getPasosYLabels(solicitud.categoria);
   const activeStep = getActiveStep(solicitud.estado, pasos);
-  const esStaffGlobal = ["ADMIN", "MESA_AYUDA"].includes(user?.rol);
+  const esStaffGlobal =
+    ["ADMIN", "MESA_AYUDA"].includes(user?.rol) ||
+    puede(user, "solicitudes.asignar") ||
+    puede(user, "pasos.asignar");
   const usarTodasAreas = esStaffGlobal && verTodasAreas;
   const tecnicosDialogo = (usarTodasAreas ? tecnicosTodos : tecnicos).filter(
     (t) => t.id !== solicitud.tecnico?.id,
@@ -1001,7 +1014,11 @@ export const SolicitudDetailPage = () => {
                       const esCompletado = paso.estado === "COMPLETADO";
                       const esPendiente = paso.estado === "PENDIENTE";
                       const esOmitido = paso.estado === "OMITIDO";
-                      const esMiPaso = esActivo && paso.tecnicoId === user?.id;
+                      // Permiso extra "Completar pasos de otros técnicos": cualquier paso en curso
+                      const esMiPaso =
+                        esActivo &&
+                        Boolean(paso.tecnicoId) &&
+                        (paso.tecnicoId === user?.id || puede(user, "pasos.completar_cualquiera"));
                       // Flujo secuencial: solo se asigna cuando los pasos previos ya cerraron
                       const anterioresCerrados = solicitud.pasos
                         .filter((p) => p.orden < paso.orden)
@@ -1186,7 +1203,7 @@ export const SolicitudDetailPage = () => {
               {/* Acciones */}
               {canActuar && !pendienteAceptacion && (
                 <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 2 }}>
-                  {ROLES_RESPONSABLE_O_STAFF.includes(user?.rol) &&
+                  {puedeTriage &&
                     !tieneFlujoPasos &&
                     !solicitudCerrada && (
                       <Button

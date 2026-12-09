@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authMiddleware } from "../middleware/auth.middleware.js";
-import { requireRol } from "../middleware/roles.middleware.js";
+import { requireRolOPermiso } from "../middleware/roles.middleware.js";
 import * as ctrl from "../controllers/metricas.controller.js";
 
 const router = Router();
@@ -8,7 +8,8 @@ const router = Router();
 router.use(authMiddleware);
 
 // Todos los roles con acceso a métricas (Phase 3+ incluidos — pitfall 6 del RESEARCH)
-const rolesMetricas = requireRol(
+const rolesMetricas = requireRolOPermiso(
+  "metricas.ver",
   "ADMIN",
   "MESA_AYUDA",
   "RESPONSABLE_TI",

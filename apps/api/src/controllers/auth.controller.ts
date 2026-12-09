@@ -361,6 +361,7 @@ export const me = async (req: AuthRequest, res: Response, next: NextFunction) =>
               rfc: true,
               esEmpleadoEstructura: true,
               createdAt: true,
+              permisos: true,
               areaSoporte: { select: { nombre: true } },
             },
           }),

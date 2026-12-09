@@ -79,16 +79,18 @@ export function MetricasOperacionalesSection({ rol, areaSoporteId, userId }) {
     setDateFilterActive(true);
   };
 
+  // Solo Admin / Mesa abren en la vista global; responsables en su área; el resto en lo suyo
+  const esGlobal = rol === "ADMIN" || rol === "MESA_AYUDA";
   const initialTab = useMemo(() => {
     if (ROLES_RESPONSABLE.includes(rol)) return 1;
-    if (ROLES_TECNICO.includes(rol)) return 2;
+    if (!esGlobal) return 2;
     return 0;
-  }, [rol]);
+  }, [rol, esGlobal]);
 
   const [activeTab, setActiveTab] = useState(initialTab);
   const [selectedAreaId, setSelectedAreaId] = useState(areaSoporteId ?? null);
   const [selectedTecnicoId, setSelectedTecnicoId] = useState(
-    ROLES_TECNICO.includes(rol) ? userId : null,
+    !esGlobal && !ROLES_RESPONSABLE.includes(rol) ? userId : null,
   );
   const [areasSoporte, setAreasSoporte] = useState([]);
   const [tecnicos, setTecnicos] = useState([]);
@@ -96,8 +98,12 @@ export function MetricasOperacionalesSection({ rol, areaSoporteId, userId }) {
 
   const showGlobal = rol === "ADMIN" || rol === "MESA_AYUDA";
   const showResponsable = showGlobal || ROLES_RESPONSABLE.includes(rol);
-  const showTecnico = showGlobal || ROLES_TECNICO.includes(rol);
-  const esTecnicoRol = ROLES_TECNICO.includes(rol);
+  // Cualquier otro rol que entre por el permiso "metricas.ver" (p. ej. un gestor) ve solo
+  // sus propias métricas, igual que un técnico (el API lo limita igual).
+  const soloPropias =
+    ROLES_TECNICO.includes(rol) || (!showGlobal && !ROLES_RESPONSABLE.includes(rol));
+  const showTecnico = showGlobal || soloPropias;
+  const esTecnicoRol = soloPropias;
 
   const sortedAreas = useMemo(() => sortAreas(areasSoporte), [areasSoporte]);
 

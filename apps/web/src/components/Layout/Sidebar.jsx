@@ -22,10 +22,12 @@ import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import BadgeIcon from "@mui/icons-material/Badge";
 import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import { useAuthStore } from "../../store/auth.js";
+import { accesoPor } from "../../utils/permisos.js";
 
 const DRAWER_W = 220;
 
-const menuItems = (rol) => {
+// `permisos`: el elemento también aparece con alguno de esos permisos (extra o del rol)
+const menuItems = (user) => {
   const items = [
     {
       label: "Estadísticas",
@@ -53,6 +55,7 @@ const menuItems = (rol) => {
       label: "Métricas",
       icon: <BarChartIcon />,
       to: "/metricas",
+      permisos: ["metricas.ver"],
       roles: [
         "ADMIN",
         "MESA_AYUDA",
@@ -72,6 +75,7 @@ const menuItems = (rol) => {
       label: "Solicitudes",
       icon: <ConfirmationNumberIcon />,
       to: "/solicitudes",
+      permisos: ["solicitudes.ver_todas"],
       roles: [
         "ADMIN",
         "TECNICO_TI",
@@ -100,6 +104,7 @@ const menuItems = (rol) => {
       label: "Nueva Solicitud",
       icon: <AddCircleOutlineIcon />,
       to: "/solicitudes/nueva",
+      permisos: ["solicitudes.crear_empleado"],
       roles: ["ADMIN", "MESA_AYUDA", "EMPLEADO"],
     },
     { label: "Mapa de Áreas", icon: <EditLocationAltIcon />, to: "/admin/areas", roles: ["ADMIN"] },
@@ -107,6 +112,7 @@ const menuItems = (rol) => {
       label: "Recursos",
       icon: <Inventory2Icon />,
       to: "/recursos",
+      permisos: ["recursos.gestionar"],
       roles: [
         "ADMIN",
         "GESTOR_RECURSOS_MATERIALES",
@@ -122,7 +128,13 @@ const menuItems = (rol) => {
       to: "/honorarios",
       roles: ["ADMIN", "MESA_AYUDA"],
     },
-    { label: "Administración", icon: <AdminPanelSettingsIcon />, to: "/admin", roles: ["ADMIN"] },
+    {
+      label: "Administración",
+      icon: <AdminPanelSettingsIcon />,
+      to: "/admin",
+      roles: ["ADMIN"],
+      permisos: ["admin.acceso", "usuarios.gestionar", "procesos.configurar"],
+    },
     {
       label: "Organigrama",
       icon: <AccountTreeIcon />,
@@ -172,7 +184,7 @@ const menuItems = (rol) => {
       ],
     },
   ];
-  return items.filter((i) => i.roles.includes(rol));
+  return items.filter((i) => accesoPor(user, i.roles, i.permisos ?? []));
 };
 
 export const Sidebar = ({ open, onClose, variant = "permanent", desktopOpen = true }) => {
@@ -235,7 +247,7 @@ export const Sidebar = ({ open, onClose, variant = "permanent", desktopOpen = tr
 
       <Divider />
       <List dense sx={{ flex: 1, pt: 1 }}>
-        {menuItems(user?.rol ?? "").map((item) => (
+        {menuItems(user).map((item) => (
           <ListItemButton
             key={item.to}
             selected={pathname.startsWith(item.to) && item.to !== "/"}
