@@ -27,6 +27,8 @@ const solicitud = {
 function prepararAlta(maximoFolio = 22) {
   const escrito: { tickets: any[]; historial: any[] } = { tickets: [], historial: [] };
   doble.usuario.findUnique = async () => ({ id: ADMIN.id });
+  // El solicitante existe y ya tiene extensión registrada (extensión obligatoria desde 2026-12-07)
+  doble.empleado.findUnique = async () => ({ extension: "1234" });
   doble.areaEdificio.findUnique = async () => ({ id: "dir_admin", piso: "NIVEL_1", label: "DA" });
   doble.$queryRaw = async () => [{ maximo: maximoFolio }];
   doble.ticket.create = async ({ data }: any) => {
@@ -78,6 +80,7 @@ describe("crearTicket — levantamiento de solicitudes", () => {
 
   it("permite la cuarta solicitud (3 activas) y continúa con la validación del área", async () => {
     doble.ticket.count = async () => 3;
+    doble.empleado.findUnique = async () => ({ extension: "1234" });
     await assert.rejects(tickets.crearTicket(EMPLEADO, solicitud), {
       status: 404,
       message: "Área no encontrada",
@@ -89,6 +92,35 @@ describe("crearTicket — levantamiento de solicitudes", () => {
     await assert.rejects(tickets.crearTicket(ADMIN, { ...solicitud, categoria: "HARDWARE" }), {
       status: 400,
     });
+  });
+
+  it("pide la extensión si el solicitante aún no la tiene registrada", async () => {
+    prepararAlta();
+    doble.empleado.findUnique = async () => ({ extension: null });
+    await assert.rejects(tickets.crearTicket(ADMIN, solicitud), {
+      status: 400,
+      message: "La extensión telefónica es obligatoria",
+    });
+  });
+
+  it("rechaza una descripción de más de 1000 caracteres", async () => {
+    prepararAlta();
+    await assert.rejects(
+      tickets.crearTicket(ADMIN, { ...solicitud, descripcion: "x".repeat(1001) }),
+      { status: 400, message: "La descripción puede tener máximo 1000 caracteres" },
+    );
+  });
+
+  it("rechaza solicitudes nuevas de una categoría desactivada (Servicios Generales)", async () => {
+    prepararAlta();
+    await assert.rejects(
+      tickets.crearTicket(ADMIN, {
+        ...solicitud,
+        categoria: "SERVICIOS",
+        subcategoria: "SANITARIOS",
+      }),
+      { status: 400, message: "Por ahora no se reciben solicitudes nuevas de esa categoría" },
+    );
   });
 
   it("el servidor rechaza una solicitud con asunto y descripción vacíos (400)", async () => {
