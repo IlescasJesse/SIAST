@@ -56,7 +56,7 @@ async function main() {
   const areasSoporteData = [
     {
       nombre: "TI",
-      subcategorias: ["EQUIPOS_DISPOSITIVOS", "CUENTAS_DOMINIO", "CORREO_OUTLOOK", "PORTALES_WEB"],
+      subcategorias: ["EQUIPOS_DISPOSITIVOS", "CORREO_OUTLOOK", "PORTALES_WEB"],
       rolesIncluidos: ["RESPONSABLE_TI", "TECNICO_TI"],
     },
     {
@@ -66,7 +66,7 @@ async function main() {
     },
     {
       nombre: "REDES",
-      subcategorias: ["RED_INTERNET", "TELEFONIA_CONMUTADOR"],
+      subcategorias: ["RED_INTERNET", "CUENTAS_DOMINIO", "TELEFONIA_CONMUTADOR"],
       rolesIncluidos: ["RESPONSABLE_REDES", "TECNICO_REDES"],
     },
     {
