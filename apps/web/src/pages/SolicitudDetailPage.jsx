@@ -74,6 +74,8 @@ import {
   LABEL_ROL,
   LABEL_SUBCATEGORIA,
   SUBCATEGORIAS_POR_CATEGORIA,
+  CATEGORIAS_ACTIVAS,
+  SUBCATEGORIAS_ACTIVAS,
   SUB_TIPOS_POR_SUBCATEGORIA,
   SUBCATEGORIAS_SUBTIPO_OBLIGATORIO,
 } from "@stf/shared";
@@ -677,9 +679,9 @@ export const SolicitudDetailPage = () => {
   const mismoProceso =
     procesoSub === solicitud.subcategoria && (procesoTipo || "") === (solicitud.subTipo ?? "");
   const tipoValido = !SUBCATEGORIAS_SUBTIPO_OBLIGATORIO.includes(procesoSub) || !!procesoTipo;
-  const subcategoriasDisponibles = Object.values(SUBCATEGORIAS_POR_CATEGORIA)
-    .flat()
-    .filter((s) => s !== solicitud.subcategoria);
+  const subcategoriasDisponibles = SUBCATEGORIAS_ACTIVAS.filter(
+    (s) => s !== solicitud.subcategoria,
+  );
 
   return (
     <Box>
@@ -1519,16 +1521,18 @@ export const SolicitudDetailPage = () => {
                 );
               }}
             >
-              {Object.entries(SUBCATEGORIAS_POR_CATEGORIA).flatMap(([cat, subs]) => [
-                <MenuItem key={cat} disabled sx={{ fontWeight: 700, opacity: "1 !important" }}>
-                  {LABEL_CATEGORIA[cat] ?? cat}
-                </MenuItem>,
-                ...subs.map((sub) => (
-                  <MenuItem key={sub} value={sub} sx={{ pl: 4 }}>
-                    {LABEL_SUBCATEGORIA[sub] ?? sub}
-                  </MenuItem>
-                )),
-              ])}
+              {Object.entries(SUBCATEGORIAS_POR_CATEGORIA)
+                .filter(([cat]) => CATEGORIAS_ACTIVAS.includes(cat))
+                .flatMap(([cat, subs]) => [
+                  <MenuItem key={cat} disabled sx={{ fontWeight: 700, opacity: "1 !important" }}>
+                    {LABEL_CATEGORIA[cat] ?? cat}
+                  </MenuItem>,
+                  ...subs.map((sub) => (
+                    <MenuItem key={sub} value={sub} sx={{ pl: 4 }}>
+                      {LABEL_SUBCATEGORIA[sub] ?? sub}
+                    </MenuItem>
+                  )),
+                ])}
             </Select>
           </FormControl>
 

@@ -10,6 +10,8 @@ import {
   MAX_TICKETS_ACTIVOS_EMPLEADO,
   SUB_TIPOS_POR_SUBCATEGORIA,
   SUBCATEGORIAS_SUBTIPO_OBLIGATORIO,
+  CATEGORIAS_ACTIVAS,
+  SUBCATEGORIAS_ACTIVAS,
 } from "@stf/shared";
 import {
   esResponsable,
@@ -486,6 +488,11 @@ export const crearTicket = async (
       { status: 400 },
     );
   }
+  if (!CATEGORIAS_ACTIVAS.includes(categoriaVal as CategoriaTicket)) {
+    throw Object.assign(new Error("Por ahora no se reciben solicitudes nuevas de esa categoría"), {
+      status: 400,
+    });
+  }
 
   // Verificar que el usuario staff existe en DB (JWT puede ser stale si se re-seeded)
   let creadoPorId: number | undefined;
@@ -834,6 +841,9 @@ export const cambiarProceso = async (
     throw Object.assign(new Error(`Subcategoría inválida: "${nuevaSubcategoria}"`), {
       status: 400,
     });
+  }
+  if (!SUBCATEGORIAS_ACTIVAS.includes(nuevaSubcategoria as SubcategoriaTicket)) {
+    throw Object.assign(new Error("Esa categoría está desactivada por ahora"), { status: 400 });
   }
   const subTiposValidos = SUB_TIPOS_POR_SUBCATEGORIA[nuevaSubcategoria] ?? [];
   if (nuevoSubTipo && !subTiposValidos.some((t) => t.value === nuevoSubTipo)) {

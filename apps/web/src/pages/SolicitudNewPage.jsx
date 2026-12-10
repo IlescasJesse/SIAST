@@ -64,6 +64,7 @@ import { useAuthStore } from "../store/auth.js";
 import { BuildingViewer } from "../components/Building3D/BuildingViewer.jsx";
 import {
   SUBCATEGORIAS_POR_CATEGORIA,
+  CATEGORIAS_ACTIVAS,
   LABEL_SUBCATEGORIA,
   LABEL_CATEGORIA,
   DESCRIPCION_SUBCATEGORIA,
@@ -140,23 +141,25 @@ const PALABRAS_VACIAS = new Set(
 );
 
 // Lista plana de todas las opciones para el Autocomplete
-const OPCIONES_SUBCATEGORIA = Object.entries(SUBCATEGORIAS_POR_CATEGORIA).flatMap(([cat, subs]) =>
-  subs.map((sub) => {
-    const label = LABEL_SUBCATEGORIA[sub] ?? sub;
-    const descripcion = DESCRIPCION_SUBCATEGORIA[sub] ?? "";
-    const tipos = (SUB_TIPOS_POR_SUBCATEGORIA[sub] ?? []).map((t) => t.label).join(" ");
-    return {
-      categoria: cat,
-      subcategoria: sub,
-      labelCategoria: LABEL_CATEGORIA[cat] ?? cat,
-      label,
-      descripcion,
-      // Índices de búsqueda: fuerte (nombre, tipos y palabras clave) y débil (descripción)
-      fuertes: palabrasDe(`${label} ${tipos} ${PALABRAS_CLAVE[sub] ?? ""}`),
-      debiles: palabrasDe(descripcion),
-    };
-  }),
-);
+const OPCIONES_SUBCATEGORIA = Object.entries(SUBCATEGORIAS_POR_CATEGORIA)
+  .filter(([cat]) => CATEGORIAS_ACTIVAS.includes(cat))
+  .flatMap(([cat, subs]) =>
+    subs.map((sub) => {
+      const label = LABEL_SUBCATEGORIA[sub] ?? sub;
+      const descripcion = DESCRIPCION_SUBCATEGORIA[sub] ?? "";
+      const tipos = (SUB_TIPOS_POR_SUBCATEGORIA[sub] ?? []).map((t) => t.label).join(" ");
+      return {
+        categoria: cat,
+        subcategoria: sub,
+        labelCategoria: LABEL_CATEGORIA[cat] ?? cat,
+        label,
+        descripcion,
+        // Índices de búsqueda: fuerte (nombre, tipos y palabras clave) y débil (descripción)
+        fuertes: palabrasDe(`${label} ${tipos} ${PALABRAS_CLAVE[sub] ?? ""}`),
+        debiles: palabrasDe(descripcion),
+      };
+    }),
+  );
 
 /**
  * Busca por palabras completas (por inicio de palabra, no fragmentos sueltos): antes

@@ -373,6 +373,16 @@ export const SUBCATEGORIAS_POR_CATEGORIA: Record<CategoriaTicket, SubcategoriaTi
   ],
 };
 
+// Categorías que reciben solicitudes nuevas (formulario, cambio de proceso y API). Las demás
+// quedan desactivadas: sus solicitudes existentes se siguen atendiendo. Para reactivar una
+// categoría basta con agregarla aquí.
+export const CATEGORIAS_ACTIVAS: CategoriaTicket[] = ["TECNOLOGIAS"];
+
+/** Subcategorías de las categorías activas. */
+export const SUBCATEGORIAS_ACTIVAS: SubcategoriaTicket[] = CATEGORIAS_ACTIVAS.flatMap(
+  (c) => SUBCATEGORIAS_POR_CATEGORIA[c],
+);
+
 export const LABEL_CATEGORIA: Record<CategoriaTicket, string> = {
   TECNOLOGIAS: "Tecnologías de la Información",
   SERVICIOS: "Servicios Generales",
