@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.20.1 — 2026-12-10 · ARREGLO
+
+- Pasar Cuenta de dominio al área Redes (migración, seed) — Jesse Ilescas (`e1e816d`)
+- Reordenar los temas de Tecnologías en Nueva solicitud (Equipos, Red, Correo, Dominio, Telefonía, Sistemas, Portales) — Jesse Ilescas (`73f3bf0`)
+
 ## v1.20.0 — 2026-12-10 · MENOR
 
 - Agregar Telefonía / Conmutador, tipos de dominio y preguntas guía de Equipos con revisión (Nueva solicitud, procesos) — Jesse Ilescas (`a441371`)
