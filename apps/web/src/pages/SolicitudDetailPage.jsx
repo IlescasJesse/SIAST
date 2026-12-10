@@ -157,7 +157,7 @@ function getPasosYLabels(categoria) {
 // Autor de un comentario: staff (usuario) o empleado/honorarios (empleado, por RFC)
 function autorComentario(c) {
   if (c.usuario) return [c.usuario.nombre, c.usuario.apellidos].filter(Boolean).join(" ");
-  return c.empleado?.nombreCompleto ?? c.empleado?.rfc ?? "Usuario";
+  return c.empleado?.nombreCompleto ?? "Usuario";
 }
 
 function getActiveStep(estado, pasos) {
@@ -202,8 +202,7 @@ function DatosSolicitante({ solicitud }) {
   const secciones = [
     {
       titulo: "Nombre",
-      lineas: [emp.nombreCompleto ?? solicitud.empleadoRfc, emp.puesto],
-      detalle: `RFC ${solicitud.empleadoRfc}`,
+      lineas: [emp.nombreCompleto ?? "Empleado", emp.puesto],
     },
     { titulo: "Extensión", lineas: [emp.extension || "Sin registrar"] },
     {
@@ -564,18 +563,19 @@ export const SolicitudDetailPage = () => {
   if (error) return <Alert severity="error">{error}</Alert>;
   if (!solicitud) return null;
 
-  const canActuar = [
-    "ADMIN",
-    "MESA_AYUDA",
-    "TECNICO_TI",
-    "TECNICO_SISTEMAS",
-    "TECNICO_REDES",
-    "TECNICO_ELECTRICISTA",
-    "TECNICO_PLOMERO",
-    "TECNICO_MOVILIDAD",
-    "GESTOR_RECURSOS_MATERIALES",
-    ...ROLES_RESPONSABLE_O_STAFF,
-  ].includes(user?.rol) ||
+  const canActuar =
+    [
+      "ADMIN",
+      "MESA_AYUDA",
+      "TECNICO_TI",
+      "TECNICO_SISTEMAS",
+      "TECNICO_REDES",
+      "TECNICO_ELECTRICISTA",
+      "TECNICO_PLOMERO",
+      "TECNICO_MOVILIDAD",
+      "GESTOR_RECURSOS_MATERIALES",
+      ...ROLES_RESPONSABLE_O_STAFF,
+    ].includes(user?.rol) ||
     puede(user, "solicitudes.asignar") ||
     puede(user, "solicitudes.cancelar");
   // Cualquier usuario que puede ver la solicitud la comenta (staff, solicitante, honorarios)
@@ -929,7 +929,7 @@ export const SolicitudDetailPage = () => {
                         size="small"
                         variant="outlined"
                         icon={<VisibilityOutlinedIcon />}
-                        label={o.empleado?.nombreCompleto ?? o.empleadoRfc}
+                        label={o.empleado?.nombreCompleto ?? "Empleado"}
                       />
                     ))}
                   </Box>
@@ -1203,17 +1203,11 @@ export const SolicitudDetailPage = () => {
               {/* Acciones */}
               {canActuar && !pendienteAceptacion && (
                 <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 2 }}>
-                  {puedeTriage &&
-                    !tieneFlujoPasos &&
-                    !solicitudCerrada && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => setDialogTecnico(true)}
-                      >
-                        {tieneTecnico ? "Reasignar técnico" : "Asignar técnico"}
-                      </Button>
-                    )}
+                  {puedeTriage && !tieneFlujoPasos && !solicitudCerrada && (
+                    <Button size="small" variant="outlined" onClick={() => setDialogTecnico(true)}>
+                      {tieneTecnico ? "Reasignar técnico" : "Asignar técnico"}
+                    </Button>
+                  )}
                   {transiciones.map((estado) => (
                     <Button
                       key={estado}
@@ -1669,12 +1663,13 @@ export const SolicitudDetailPage = () => {
                 >
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography variant="body2" fontWeight={600}>
-                      {o.empleado?.nombreCompleto ?? o.empleadoRfc}
+                      {o.empleado?.nombreCompleto ?? "Empleado"}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {o.empleadoRfc}
-                      {o.empleado?.area?.label ? ` · ${o.empleado.area.label}` : ""}
-                    </Typography>
+                    {o.empleado?.area?.label && (
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {o.empleado.area.label}
+                      </Typography>
+                    )}
                     {o.agregadoPor && (
                       <Typography variant="caption" color="text.disabled" display="block">
                         Agregado por {o.agregadoPor.nombre} {o.agregadoPor.apellidos}

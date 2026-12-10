@@ -589,7 +589,7 @@ export const SolicitudListPage = () => {
                     {verEmpleado && (
                       <TableCell sx={{ maxWidth: 200 }}>
                         <Typography variant="caption" noWrap component="div">
-                          {s.empleado?.nombreCompleto ?? s.empleadoRfc}
+                          {s.empleado?.nombreCompleto ?? "Empleado"}
                         </Typography>
                       </TableCell>
                     )}

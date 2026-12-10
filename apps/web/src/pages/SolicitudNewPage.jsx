@@ -482,9 +482,6 @@ export const SolicitudNewPage = () => {
                   SOLICITANTE
                 </Typography>
                 <Typography fontWeight={600}>{user.nombreCompleto}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  RFC: {user.rfc}
-                </Typography>
                 {user.puesto && (
                   <Typography variant="body2" color="text.secondary">
                     Puesto: {user.puesto}
