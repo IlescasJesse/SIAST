@@ -382,9 +382,9 @@ export const HonorariosPage = () => {
             </Typography>
           ) : (
             <TableContainer sx={{ overflowX: "auto" }}>
-              <Table size="small">
+              <Table size="small" sx={{ minWidth: 1100 }}>
                 <TableHead>
-                  <TableRow>
+                  <TableRow sx={{ "& th": { whiteSpace: "nowrap" } }}>
                     <TableCell>Nombre</TableCell>
                     <TableCell>RFC</TableCell>
                     <TableCell>Teléfono</TableCell>
@@ -407,9 +407,9 @@ export const HonorariosPage = () => {
                   )}
                   {filtrados.map((h) => (
                     <TableRow key={h.id} hover sx={{ opacity: h.activo === false ? 0.6 : 1 }}>
-                      <TableCell>{h.nombreCompleto}</TableCell>
-                      <TableCell>{h.rfc}</TableCell>
-                      <TableCell>
+                      <TableCell sx={{ minWidth: 180 }}>{h.nombreCompleto}</TableCell>
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>{h.rfc}</TableCell>
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>
                         {h.telefono || "—"}
                         {h.extension && (
                           <Typography variant="caption" color="text.secondary" display="block">
@@ -417,14 +417,18 @@ export const HonorariosPage = () => {
                           </Typography>
                         )}
                       </TableCell>
-                      <TableCell sx={{ overflowWrap: "anywhere" }}>
-                        {[h.emailPersonal, h.correoInstitucional].filter(Boolean).join(", ") || "—"}
+                      <TableCell sx={{ minWidth: 220, wordBreak: "break-word" }}>
+                        {[h.emailPersonal, h.correoInstitucional].filter(Boolean).length
+                          ? [h.emailPersonal, h.correoInstitucional]
+                              .filter(Boolean)
+                              .map((c) => <Box key={c}>{c}</Box>)
+                          : "—"}
                       </TableCell>
-                      <TableCell>{h.area}</TableCell>
-                      <TableCell sx={{ maxWidth: 260, whiteSpace: "pre-wrap" }}>
+                      <TableCell sx={{ minWidth: 160 }}>{h.area}</TableCell>
+                      <TableCell sx={{ minWidth: 160, maxWidth: 260, whiteSpace: "pre-wrap" }}>
                         {h.observaciones || "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>
                         {h.activo === false ? (
                           <Chip size="small" label="Inactivo" color="error" variant="outlined" />
                         ) : (
