@@ -22,6 +22,10 @@ type ProcesoSeedInfo = {
  * Mapa local de procesos — clave: "SUBCATEGORIA" o "SUBCATEGORIA:SUBTIPO".
  * Refleja exactamente el antiguo PROCESO_MAP de @stf/shared.
  */
+// Restablecimientos de acceso: el técnico confirma la identidad antes (decisión 2026-12-10)
+const VERIFICAR_IDENTIDAD =
+  "Antes de restablecer, confirma que quien lo pide es el titular de la cuenta (llamada a su extensión o credencial).";
+
 const PROCESO_SEED_MAP: Record<string, ProcesoSeedInfo> = {
   // EQUIPOS_DISPOSITIVOS
   "EQUIPOS_DISPOSITIVOS:EQUIPO_NUEVO_CON_RED": {
@@ -138,7 +142,14 @@ const PROCESO_SEED_MAP: Record<string, ProcesoSeedInfo> = {
   "CUENTAS_DOMINIO:RESTABLECER_CONTRASENA_DOMINIO": {
     nombre: "Restablecer contraseña de dominio",
     tipoFlujo: "DIRECTO",
-    pasos: [{ orden: 1, rolRequerido: "TECNICO_REDES", nombre: "Atención de cuenta de dominio" }],
+    pasos: [
+      {
+        orden: 1,
+        rolRequerido: "TECNICO_REDES",
+        nombre: "Confirmar identidad del titular y restablecer contraseña de dominio",
+        descripcion: VERIFICAR_IDENTIDAD,
+      },
+    ],
   },
   "CUENTAS_DOMINIO:ERROR_INICIO_SESION_DOMINIO": {
     nombre: "Error al iniciar sesión con cuenta de dominio",
@@ -244,7 +255,8 @@ const PROCESO_SEED_MAP: Record<string, ProcesoSeedInfo> = {
       {
         orden: 1,
         rolRequerido: "TECNICO_TI",
-        nombre: "Atención de correo institucional por Soporte TI",
+        nombre: "Confirmar identidad del titular y restablecer verificación en 2 pasos",
+        descripcion: VERIFICAR_IDENTIDAD,
       },
     ],
   },
