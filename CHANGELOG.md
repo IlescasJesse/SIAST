@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.18.0 — 2026-12-10 · MENOR
+
+- Agregar el tema Portales Web (Secretaría de Finanzas y Transparencia) atendido por TI (Nueva solicitud, procesos) — Jesse Ilescas (`91a31db`)
+
 ## v1.17.2 — 2026-12-10 · ARREGLO
 
 - Subir el límite de adjuntos a 20 MB por archivo y mostrar formatos permitidos (Adjuntos) — Jesse Ilescas (`c205067`)
