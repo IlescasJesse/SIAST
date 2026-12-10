@@ -39,6 +39,7 @@ export const SubcategoriaTicketSchema = z.enum([
   "RED_INTERNET",
   "CUENTAS_DOMINIO",
   "CORREO_OUTLOOK",
+  "PORTALES_WEB",
   // Servicios Generales
   "SANITARIOS",
   "ILUMINACION",
@@ -360,6 +361,7 @@ export const SUBCATEGORIAS_POR_CATEGORIA: Record<CategoriaTicket, SubcategoriaTi
     "RED_INTERNET",
     "CUENTAS_DOMINIO",
     "CORREO_OUTLOOK",
+    "PORTALES_WEB",
   ],
   SERVICIOS: ["SANITARIOS", "ILUMINACION", "MOVILIDAD"],
   RECURSOS_MATERIALES: [
@@ -384,6 +386,7 @@ export const LABEL_SUBCATEGORIA: Record<SubcategoriaTicket, string> = {
   RED_INTERNET: "Red e Internet",
   CUENTAS_DOMINIO: "Cuentas y Dominio Institucional",
   CORREO_OUTLOOK: "Correo Institucional",
+  PORTALES_WEB: "Portales Web",
   // Servicios Generales
   SANITARIOS: "Sanitarios",
   ILUMINACION: "Iluminación",
@@ -408,6 +411,8 @@ export const DESCRIPCION_SUBCATEGORIA: Record<SubcategoriaTicket, string> = {
     "Problemas con tu cuenta institucional: contraseña bloqueada, no puedes iniciar sesión, permisos incorrectos o creación de usuario de dominio.",
   CORREO_OUTLOOK:
     "Correo oficial de la Secretaría de Finanzas: creación, modificación, aumento de capacidad, verificación en 2 pasos y configuración en Outlook.",
+  PORTALES_WEB:
+    "Soporte y actualización de los portales web institucionales: portal de la Secretaría de Finanzas y portal de Transparencia.",
   // Servicios Generales
   SANITARIOS:
     "Reporte de fallas en sanitarios, lavabos, cisternas u otras instalaciones hidráulicas del edificio.",
@@ -564,6 +569,7 @@ export const FOLIO_PREFIX: Record<string, string> = {
   "TECNOLOGIAS-RED_INTERNET": "TEC-RED",
   "TECNOLOGIAS-CUENTAS_DOMINIO": "TEC-DOM",
   "TECNOLOGIAS-CORREO_OUTLOOK": "TEC-COR",
+  "TECNOLOGIAS-PORTALES_WEB": "TEC-WEB",
   // Servicios Generales
   "SERVICIOS-SANITARIOS": "SER-SAN",
   "SERVICIOS-ILUMINACION": "SER-ILU",
@@ -643,6 +649,12 @@ export const SUB_TIPO_CORREO = [
   },
 ];
 
+// Tipos de PORTALES_WEB — los atiende Soporte TI
+export const SUB_TIPO_PORTALES = [
+  { value: "PORTAL_SECRETARIA_FINANZAS", label: "Secretaría de Finanzas" },
+  { value: "PORTAL_TRANSPARENCIA", label: "Transparencia" },
+];
+
 export const SUB_TIPO_CUENTAS = [
   { value: "CREACION_USUARIO", label: "Creación de usuario" },
   { value: "SOPORTE_DOMINIO", label: "Soporte de dominio" },
@@ -656,12 +668,14 @@ export const SUB_TIPOS_POR_SUBCATEGORIA: Record<string, { value: string; label: 
   RED_INTERNET: SUB_TIPO_RED,
   CUENTAS_DOMINIO: SUB_TIPO_CUENTAS,
   CORREO_OUTLOOK: SUB_TIPO_CORREO,
+  PORTALES_WEB: SUB_TIPO_PORTALES,
 };
 
 // Subcategorías donde el tipo es obligatorio (las demás admiten "General / Otro" = sin subTipo)
 export const SUBCATEGORIAS_SUBTIPO_OBLIGATORIO = [
   "EQUIPOS_DISPOSITIVOS",
   "SISTEMAS_INSTITUCIONALES",
+  "PORTALES_WEB",
 ];
 
 // ============================================================

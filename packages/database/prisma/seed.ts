@@ -56,7 +56,7 @@ async function main() {
   const areasSoporteData = [
     {
       nombre: "TI",
-      subcategorias: ["EQUIPOS_DISPOSITIVOS", "CUENTAS_DOMINIO", "CORREO_OUTLOOK"],
+      subcategorias: ["EQUIPOS_DISPOSITIVOS", "CUENTAS_DOMINIO", "CORREO_OUTLOOK", "PORTALES_WEB"],
       rolesIncluidos: ["RESPONSABLE_TI", "TECNICO_TI"],
     },
     {

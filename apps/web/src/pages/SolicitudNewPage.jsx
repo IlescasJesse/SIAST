@@ -39,6 +39,7 @@ import LaptopIcon from "@mui/icons-material/Laptop";
 import WifiIcon from "@mui/icons-material/Wifi";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import EmailIcon from "@mui/icons-material/Email";
+import LanguageIcon from "@mui/icons-material/Language";
 import PlumbingIcon from "@mui/icons-material/Plumbing";
 import LightbulbIcon from "@mui/icons-material/Lightbulb";
 import ElevatorIcon from "@mui/icons-material/Elevator";
@@ -72,6 +73,7 @@ import {
   SUB_TIPO_RED,
   SUB_TIPO_CUENTAS,
   SUB_TIPO_CORREO,
+  SUB_TIPO_PORTALES,
   MAX_TICKETS_ACTIVOS_EMPLEADO,
   SUB_TIPOS_POR_SUBCATEGORIA,
 } from "@stf/shared";
@@ -89,6 +91,7 @@ const SUBCATEGORIA_ICON = {
   RED_INTERNET: <WifiIcon fontSize="small" />,
   CUENTAS_DOMINIO: <ManageAccountsIcon fontSize="small" />,
   CORREO_OUTLOOK: <EmailIcon fontSize="small" />,
+  PORTALES_WEB: <LanguageIcon fontSize="small" />,
   SANITARIOS: <PlumbingIcon fontSize="small" />,
   ILUMINACION: <LightbulbIcon fontSize="small" />,
   MOVILIDAD: <ElevatorIcon fontSize="small" />,
@@ -109,6 +112,8 @@ const PALABRAS_CLAVE = {
   CUENTAS_DOMINIO: "cuenta usuario contraseña password sesion bloqueada dominio permisos acceso",
   CORREO_OUTLOOK:
     "correo outlook email mail buzon cuenta capacidad espacio lleno verificacion autenticador contrasena respaldo pst",
+  PORTALES_WEB:
+    "portal portales pagina web sitio transparencia finanzas publicar publicacion actualizar enlace liga",
   SANITARIOS: "baño sanitario wc agua fuga lavabo cisterna tuberia",
   ILUMINACION: "luz luces lampara foco luminaria electrica contacto apagon",
   MOVILIDAD: "elevador escalera rampa acceso",
@@ -387,6 +392,10 @@ export const SolicitudNewPage = () => {
     }
     if (form.subcategoria === "SISTEMAS_INSTITUCIONALES" && !form.subTipo) {
       setError("Selecciona el sistema institucional");
+      return;
+    }
+    if (form.subcategoria === "PORTALES_WEB" && !form.subTipo) {
+      setError("Selecciona el portal web");
       return;
     }
     if (
@@ -725,6 +734,23 @@ export const SolicitudNewPage = () => {
                   >
                     <MenuItem value="">General / Otro</MenuItem>
                     {SUB_TIPO_CORREO.map((s) => (
+                      <MenuItem key={s.value} value={s.value}>
+                        {s.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+
+              {form.subcategoria === "PORTALES_WEB" && (
+                <FormControl fullWidth required>
+                  <InputLabel>Portal web</InputLabel>
+                  <Select
+                    value={form.subTipo}
+                    label="Portal web"
+                    onChange={(e) => set("subTipo", e.target.value)}
+                  >
+                    {SUB_TIPO_PORTALES.map((s) => (
                       <MenuItem key={s.value} value={s.value}>
                         {s.label}
                       </MenuItem>

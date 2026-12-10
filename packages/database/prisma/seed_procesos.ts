@@ -228,6 +228,23 @@ const PROCESO_SEED_MAP: Record<string, ProcesoSeedInfo> = {
       },
     ],
   },
+  // PORTALES_WEB — Portales Web, lo atiende Soporte TI (1 paso)
+  "PORTALES_WEB:PORTAL_SECRETARIA_FINANZAS": {
+    nombre: "Portal web de la Secretaría de Finanzas",
+    tipoFlujo: "DIRECTO",
+    descripcion: "Soporte y actualización del portal web de la Secretaría de Finanzas.",
+    pasos: [
+      { orden: 1, rolRequerido: "TECNICO_TI", nombre: "Atención del portal web por Soporte TI" },
+    ],
+  },
+  "PORTALES_WEB:PORTAL_TRANSPARENCIA": {
+    nombre: "Portal de Transparencia",
+    tipoFlujo: "DIRECTO",
+    descripcion: "Soporte y actualización del portal de Transparencia.",
+    pasos: [
+      { orden: 1, rolRequerido: "TECNICO_TI", nombre: "Atención del portal web por Soporte TI" },
+    ],
+  },
   // SISTEMAS_INSTITUCIONALES — flujo DIRECTO con 1 paso TECNICO_SISTEMAS
   "SISTEMAS_INSTITUCIONALES:SIRH": {
     nombre: "Soporte SIRH",
