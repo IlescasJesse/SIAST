@@ -751,8 +751,8 @@ export const SolicitudNewPage = () => {
                 required
                 multiline
                 rows={3}
-                inputProps={{ maxLength: 500 }}
-                helperText={`${form.descripcion.length}/500`}
+                inputProps={{ maxLength: 1000 }}
+                helperText={`${form.descripcion.length}/1000`}
               />
 
               <AdjuntosSelector adjuntos={adjuntos} disabled={loading} />

@@ -289,7 +289,8 @@ export const listarTickets = async (
   let filtroEstado: Record<string, unknown> | null = null;
   if (query.estado === "ACTIVOS") filtroEstado = { estado: { notIn: ESTADOS_FINALES } };
   else if (query.estado === "FINALES") filtroEstado = { estado: { in: ESTADOS_FINALES } };
-  else if (query.estado && ESTADOS_TICKET.has(query.estado)) filtroEstado = { estado: query.estado };
+  else if (query.estado && ESTADOS_TICKET.has(query.estado))
+    filtroEstado = { estado: query.estado };
   const where = filtroEstado ? { AND: [...filtros, filtroEstado, alcance] } : whereSinEstado;
 
   const [ligeros, porEstado] = await Promise.all([
@@ -327,8 +328,7 @@ export const listarTickets = async (
       const finA = ESTADOS_FINALES.includes(a.estado) ? 1 : 0;
       const finB = ESTADOS_FINALES.includes(b.estado) ? 1 : 0;
       if (finA !== finB) return finA - finB;
-      if (finA)
-        return ms(b.fechaResolucion ?? b.createdAt) - ms(a.fechaResolucion ?? a.createdAt);
+      if (finA) return ms(b.fechaResolucion ?? b.createdAt) - ms(a.fechaResolucion ?? a.createdAt);
       const pDiff = (PRIORIDAD_ORDER[a.prioridad] ?? 3) - (PRIORIDAD_ORDER[b.prioridad] ?? 3);
       if (pDiff !== 0) return pDiff;
       return ms(a.createdAt) - ms(b.createdAt);
@@ -376,6 +376,11 @@ export const crearTicket = async (
   // Validación en servidor: la API no depende de que el formulario web haya validado
   if (!body.asunto?.toString().trim() || !body.descripcion?.toString().trim()) {
     throw Object.assign(new Error("El asunto y la descripción son obligatorios"), { status: 400 });
+  }
+  if (body.descripcion.toString().length > 1000) {
+    throw Object.assign(new Error("La descripción puede tener máximo 1000 caracteres"), {
+      status: 400,
+    });
   }
 
   // EMPLEADO crea por sí mismo; todo el staff debe enviar rfcSolicitante
