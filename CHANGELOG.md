@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.20.0 — 2026-12-10 · MENOR
+
+- Agregar Telefonía / Conmutador, tipos de dominio y preguntas guía de Equipos con revisión (Nueva solicitud, procesos) — Jesse Ilescas (`a441371`)
+
 ## v1.19.0 — 2026-12-10 · MENOR
 
 - Preguntar cómo se conecta el equipo (cable o WiFi) en solicitudes de Red e Internet (Nueva solicitud, Detalle) — Jesse Ilescas (`2b84e30`)
