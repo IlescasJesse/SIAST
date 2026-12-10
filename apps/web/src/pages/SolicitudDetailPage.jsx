@@ -949,6 +949,9 @@ export const SolicitudDetailPage = () => {
                       : "Sin horario indicado",
                   ],
                   ["Categoría", solicitud.subcategoria?.replace("_", " ")],
+                  ...(Array.isArray(solicitud.respuestasGuia) ? solicitud.respuestasGuia : []).map(
+                    (r) => [r.pregunta, r.respuesta],
+                  ),
                   [
                     "Técnico",
                     solicitud.tecnico

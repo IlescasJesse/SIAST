@@ -12,6 +12,7 @@ import {
   SUBCATEGORIAS_SUBTIPO_OBLIGATORIO,
   CATEGORIAS_ACTIVAS,
   SUBCATEGORIAS_ACTIVAS,
+  PREGUNTAS_GUIA,
 } from "@stf/shared";
 import {
   esResponsable,
@@ -373,6 +374,7 @@ export const crearTicket = async (
     disponibleDesde?: string | null; // "HH:mm" — horario en que se encuentra en su área
     disponibleHasta?: string | null;
     extension?: string | null; // extensión telefónica del solicitante
+    respuestasGuia?: Record<string, string> | null; // { clave: value } de PREGUNTAS_GUIA
   },
 ) => {
   // Validación en servidor: la API no depende de que el formulario web haya validado
@@ -494,6 +496,17 @@ export const crearTicket = async (
     });
   }
 
+  // Preguntas guía de la subcategoría: todas obligatorias y con una opción válida
+  const respuestasGuia: { pregunta: string; respuesta: string }[] = [];
+  for (const p of PREGUNTAS_GUIA[subcategoriaVal] ?? []) {
+    const valor = body.respuestasGuia?.[p.clave]?.toString().trim();
+    const opcion = p.opciones.find((o) => o.value === valor);
+    if (!opcion) {
+      throw Object.assign(new Error(`Responde: ${p.pregunta}`), { status: 400 });
+    }
+    respuestasGuia.push({ pregunta: p.pregunta, respuesta: opcion.label });
+  }
+
   // Verificar que el usuario staff existe en DB (JWT puede ser stale si se re-seeded)
   let creadoPorId: number | undefined;
   if (user.rol !== "EMPLEADO") {
@@ -537,6 +550,7 @@ export const crearTicket = async (
         subTipo: body.subTipo ?? null,
         disponibleDesde,
         disponibleHasta,
+        respuestasGuia: respuestasGuia.length > 0 ? respuestasGuia : undefined,
       },
       include: ticketInclude,
     }),

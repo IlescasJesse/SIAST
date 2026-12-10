@@ -75,6 +75,7 @@ import {
   SUB_TIPO_CUENTAS,
   SUB_TIPO_CORREO,
   SUB_TIPO_PORTALES,
+  PREGUNTAS_GUIA,
   MAX_TICKETS_ACTIVOS_EMPLEADO,
   SUB_TIPOS_POR_SUBCATEGORIA,
 } from "@stf/shared";
@@ -253,6 +254,7 @@ export const SolicitudNewPage = () => {
     categoria: "",
     subcategoria: "",
     subTipo: "",
+    respuestasGuia: {},
     ubicacionAreaId: user?.areaId ?? "",
     rfcSolicitante: "",
   });
@@ -309,7 +311,7 @@ export const SolicitudNewPage = () => {
 
   // Al cambiar subcategoría, limpiar los campos adicionales
   const handleSubcategoriaChange = (val) => {
-    setForm((prev) => ({ ...prev, subcategoria: val, subTipo: "" }));
+    setForm((prev) => ({ ...prev, subcategoria: val, subTipo: "", respuestasGuia: {} }));
     setSalaJuntasEquipo({});
     setSalaJuntasAsistentes("");
     setPrestamoEquipo("");
@@ -395,6 +397,13 @@ export const SolicitudNewPage = () => {
     }
     if (form.subcategoria === "SISTEMAS_INSTITUCIONALES" && !form.subTipo) {
       setError("Selecciona el sistema institucional");
+      return;
+    }
+    const sinResponder = (PREGUNTAS_GUIA[form.subcategoria] ?? []).find(
+      (p) => !form.respuestasGuia[p.clave],
+    );
+    if (sinResponder) {
+      setError(`Responde: ${sinResponder.pregunta}`);
       return;
     }
     if (form.subcategoria === "PORTALES_WEB" && !form.subTipo) {
@@ -744,6 +753,25 @@ export const SolicitudNewPage = () => {
                   </Select>
                 </FormControl>
               )}
+
+              {(PREGUNTAS_GUIA[form.subcategoria] ?? []).map((p) => (
+                <FormControl key={p.clave} fullWidth required>
+                  <InputLabel>{p.pregunta}</InputLabel>
+                  <Select
+                    value={form.respuestasGuia[p.clave] ?? ""}
+                    label={p.pregunta}
+                    onChange={(e) =>
+                      set("respuestasGuia", { ...form.respuestasGuia, [p.clave]: e.target.value })
+                    }
+                  >
+                    {p.opciones.map((o) => (
+                      <MenuItem key={o.value} value={o.value}>
+                        {o.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              ))}
 
               {form.subcategoria === "PORTALES_WEB" && (
                 <FormControl fullWidth required>

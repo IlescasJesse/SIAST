@@ -681,6 +681,28 @@ export const SUB_TIPOS_POR_SUBCATEGORIA: Record<string, { value: string; label: 
   PORTALES_WEB: SUB_TIPO_PORTALES,
 };
 
+// Preguntas guía de la nueva solicitud, por subcategoría: ayudan al técnico (y en el futuro a
+// elegir el proceso). Todas son obligatorias. Se guardan en el ticket como [{ pregunta, respuesta }].
+export type PreguntaGuia = {
+  clave: string;
+  pregunta: string;
+  opciones: { value: string; label: string }[];
+};
+
+export const PREGUNTAS_GUIA: Record<string, PreguntaGuia[]> = {
+  RED_INTERNET: [
+    {
+      clave: "conexion",
+      pregunta: "¿Cómo se conecta el equipo a internet?",
+      opciones: [
+        { value: "CABLE", label: "Por cable" },
+        { value: "WIFI", label: "Por WiFi" },
+        { value: "NO_SE", label: "No sé" },
+      ],
+    },
+  ],
+};
+
 // Subcategorías donde el tipo es obligatorio (las demás admiten "General / Otro" = sin subTipo)
 export const SUBCATEGORIAS_SUBTIPO_OBLIGATORIO = [
   "EQUIPOS_DISPOSITIVOS",

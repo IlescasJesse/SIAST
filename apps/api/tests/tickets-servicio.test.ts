@@ -123,6 +123,27 @@ describe("crearTicket — levantamiento de solicitudes", () => {
     );
   });
 
+  it("Red e Internet exige indicar cómo se conecta el equipo (cable o WiFi)", async () => {
+    prepararAlta();
+    const red = { ...solicitud, subcategoria: "RED_INTERNET" };
+    await assert.rejects(tickets.crearTicket(ADMIN, red), {
+      status: 400,
+      message: "Responde: ¿Cómo se conecta el equipo a internet?",
+    });
+  });
+
+  it("guarda la respuesta de la pregunta guía con su texto", async () => {
+    const escrito = prepararAlta();
+    await tickets.crearTicket(ADMIN, {
+      ...solicitud,
+      subcategoria: "RED_INTERNET",
+      respuestasGuia: { conexion: "WIFI" },
+    });
+    assert.deepEqual(escrito.tickets[0].respuestasGuia, [
+      { pregunta: "¿Cómo se conecta el equipo a internet?", respuesta: "Por WiFi" },
+    ]);
+  });
+
   it("el servidor rechaza una solicitud con asunto y descripción vacíos (400)", async () => {
     prepararAlta();
     await assert.rejects(

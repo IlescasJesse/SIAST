@@ -409,6 +409,8 @@ model Ticket {
   // Opcional: el formulario lo pide pero no lo exige. Ambos o ninguno.
   disponibleDesde String? @db.VarChar(5) @map("disponible_desde")
   disponibleHasta String? @db.VarChar(5) @map("disponible_hasta")
+  // Respuestas a las preguntas guía de la nueva solicitud: [{ pregunta, respuesta }]
+  respuestasGuia  Json?   @map("respuestas_guia")
 
   // Control
   activo    Boolean  @default(true) // false = eliminado (soft delete)
