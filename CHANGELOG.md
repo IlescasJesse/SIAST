@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.17.1 — 2026-12-10 · ARREGLO
+
+- Corregir la tabla de honorarios que aplastaba la columna de correo en laptops (Honorarios) — Jesse Ilescas (`dfcb100`)
+- Ocultar el RFC del solicitante y observadores en las solicitudes (Detalle, Nueva solicitud, lista) — Jesse Ilescas (`d0a9840`)
+
 ## v1.17.0 — 2026-12-09 · MENOR
 
 - Agregar tipos de Correo Institucional y configurar impresora ya instalada en Equipos (Nueva solicitud, procesos) — Jesse Ilescas (`1fc2329`)
