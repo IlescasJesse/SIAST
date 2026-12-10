@@ -356,14 +356,15 @@ export const ADJUNTOS_TIPOS: Record<string, ReadonlyArray<string>> = {
 // ============================================================
 
 export const SUBCATEGORIAS_POR_CATEGORIA: Record<CategoriaTicket, SubcategoriaTicket[]> = {
+  // Orden en que se muestran en Nueva solicitud (definido por Jesse, 2026-12-10)
   TECNOLOGIAS: [
-    "SISTEMAS_INSTITUCIONALES",
     "EQUIPOS_DISPOSITIVOS",
     "RED_INTERNET",
-    "CUENTAS_DOMINIO",
     "CORREO_OUTLOOK",
-    "PORTALES_WEB",
+    "CUENTAS_DOMINIO",
     "TELEFONIA_CONMUTADOR",
+    "SISTEMAS_INSTITUCIONALES",
+    "PORTALES_WEB",
   ],
   SERVICIOS: ["SANITARIOS", "ILUMINACION", "MOVILIDAD"],
   RECURSOS_MATERIALES: [
