@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.18.1 — 2026-12-10 · ARREGLO
+
+- Desactivar las categorías Servicios Generales y Recursos Materiales para solicitudes nuevas (Nueva solicitud, Detalle, API) — Jesse Ilescas (`c92d259`)
+
 ## v1.18.0 — 2026-12-10 · MENOR
 
 - Agregar el tema Portales Web (Secretaría de Finanzas y Transparencia) atendido por TI (Nueva solicitud, procesos) — Jesse Ilescas (`91a31db`)
