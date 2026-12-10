@@ -40,6 +40,7 @@ import WifiIcon from "@mui/icons-material/Wifi";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import EmailIcon from "@mui/icons-material/Email";
 import LanguageIcon from "@mui/icons-material/Language";
+import PhoneIcon from "@mui/icons-material/Phone";
 import PlumbingIcon from "@mui/icons-material/Plumbing";
 import LightbulbIcon from "@mui/icons-material/Lightbulb";
 import ElevatorIcon from "@mui/icons-material/Elevator";
@@ -76,6 +77,8 @@ import {
   SUB_TIPO_CORREO,
   SUB_TIPO_PORTALES,
   PREGUNTAS_GUIA,
+  SUB_TIPO_TELEFONIA,
+  ASISTENTE_EQUIPOS,
   MAX_TICKETS_ACTIVOS_EMPLEADO,
   SUB_TIPOS_POR_SUBCATEGORIA,
 } from "@stf/shared";
@@ -94,6 +97,7 @@ const SUBCATEGORIA_ICON = {
   CUENTAS_DOMINIO: <ManageAccountsIcon fontSize="small" />,
   CORREO_OUTLOOK: <EmailIcon fontSize="small" />,
   PORTALES_WEB: <LanguageIcon fontSize="small" />,
+  TELEFONIA_CONMUTADOR: <PhoneIcon fontSize="small" />,
   SANITARIOS: <PlumbingIcon fontSize="small" />,
   ILUMINACION: <LightbulbIcon fontSize="small" />,
   MOVILIDAD: <ElevatorIcon fontSize="small" />,
@@ -111,11 +115,14 @@ const PALABRAS_CLAVE = {
   EQUIPOS_DISPOSITIVOS:
     "computadora computo pc cpu laptop equipo impresora escaner monitor pantalla teclado mouse prende enciende lenta virus office formateo formatear configurar instalar programa software toner",
   RED_INTERNET: "internet red wifi conexion cable navegar lento",
-  CUENTAS_DOMINIO: "cuenta usuario contraseña password sesion bloqueada dominio permisos acceso",
+  CUENTAS_DOMINIO:
+    "dominio windows computadora iniciar inicio sesion contraseña contrasena password bloqueada olvide usuario alta ingreso",
   CORREO_OUTLOOK:
     "correo outlook email mail buzon cuenta capacidad espacio lleno verificacion autenticador contrasena respaldo pst",
   PORTALES_WEB:
     "portal portales pagina web sitio transparencia finanzas publicar publicacion actualizar enlace liga",
+  TELEFONIA_CONMUTADOR:
+    "telefono teléfono extension extensión conmutador llamada llamar marcar marcacion linea tono auricular celular larga distancia titular",
   SANITARIOS: "baño sanitario wc agua fuga lavabo cisterna tuberia",
   ILUMINACION: "luz luces lampara foco luminaria electrica contacto apagon",
   MOVILIDAD: "elevador escalera rampa acceso",
@@ -255,6 +262,7 @@ export const SolicitudNewPage = () => {
     subcategoria: "",
     subTipo: "",
     respuestasGuia: {},
+    asistente: [],
     ubicacionAreaId: user?.areaId ?? "",
     rfcSolicitante: "",
   });
@@ -309,9 +317,38 @@ export const SolicitudNewPage = () => {
 
   const set = (k, v) => setForm((prev) => ({ ...prev, [k]: v }));
 
+  // Preguntas guía de Equipos: cada respuesta abre la siguiente pregunta o elige el tipo
+  const nodosAsistente = [ASISTENTE_EQUIPOS];
+  for (const idx of form.asistente) {
+    const opcion = nodosAsistente[nodosAsistente.length - 1].opciones[idx];
+    if (!opcion?.siguiente) break;
+    nodosAsistente.push(opcion.siguiente);
+  }
+  const elegirAsistente = (nivel, idx) => {
+    const opcion = nodosAsistente[nivel].opciones[idx];
+    setForm((prev) => ({
+      ...prev,
+      asistente: [...prev.asistente.slice(0, nivel), idx],
+      subTipo: opcion?.subTipo ?? "",
+    }));
+  };
+  const respuestasAsistente = () =>
+    nodosAsistente
+      .map((nodo, nivel) => ({
+        pregunta: nodo.pregunta,
+        respuesta: nodo.opciones[form.asistente[nivel]]?.label,
+      }))
+      .filter((r) => r.respuesta);
+
   // Al cambiar subcategoría, limpiar los campos adicionales
   const handleSubcategoriaChange = (val) => {
-    setForm((prev) => ({ ...prev, subcategoria: val, subTipo: "", respuestasGuia: {} }));
+    setForm((prev) => ({
+      ...prev,
+      subcategoria: val,
+      subTipo: "",
+      respuestasGuia: {},
+      asistente: [],
+    }));
     setSalaJuntasEquipo({});
     setSalaJuntasAsistentes("");
     setPrestamoEquipo("");
@@ -392,7 +429,7 @@ export const SolicitudNewPage = () => {
       return;
     }
     if (form.subcategoria === "EQUIPOS_DISPOSITIVOS" && !form.subTipo) {
-      setError("Selecciona el tipo de solicitud de equipos");
+      setError("Responde las preguntas de Equipos y dispositivos");
       return;
     }
     if (form.subcategoria === "SISTEMAS_INSTITUCIONALES" && !form.subTipo) {
@@ -404,6 +441,10 @@ export const SolicitudNewPage = () => {
     );
     if (sinResponder) {
       setError(`Responde: ${sinResponder.pregunta}`);
+      return;
+    }
+    if (form.subcategoria === "TELEFONIA_CONMUTADOR" && !form.subTipo) {
+      setError("Selecciona el tipo de solicitud de telefonía");
       return;
     }
     if (form.subcategoria === "PORTALES_WEB" && !form.subTipo) {
@@ -441,6 +482,8 @@ export const SolicitudNewPage = () => {
         ...form,
         recursosAdicionales,
         subTipo: form.subTipo || undefined,
+        respuestasAsistente:
+          form.subcategoria === "EQUIPOS_DISPOSITIVOS" ? respuestasAsistente() : undefined,
         extension: extension.trim(),
         disponibleDesde: dispDesde || undefined,
         disponibleHasta: dispHasta || undefined,
@@ -661,6 +704,35 @@ export const SolicitudNewPage = () => {
               )}
 
               {form.subcategoria === "EQUIPOS_DISPOSITIVOS" && (
+                <>
+                  {nodosAsistente.map((nodo, nivel) => (
+                    <FormControl key={nodo.pregunta} fullWidth required>
+                      <InputLabel>{nodo.pregunta}</InputLabel>
+                      <Select
+                        value={form.asistente[nivel] ?? ""}
+                        label={nodo.pregunta}
+                        onChange={(e) => elegirAsistente(nivel, e.target.value)}
+                      >
+                        {nodo.opciones.map((o, i) => (
+                          <MenuItem key={o.label} value={i}>
+                            {o.label}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  ))}
+                  {form.subTipo && (
+                    <Typography variant="caption" color="text.secondary">
+                      Tipo de solicitud:{" "}
+                      <strong>
+                        {SUB_TIPO_EQUIPOS.find((t) => t.value === form.subTipo)?.label}
+                      </strong>
+                    </Typography>
+                  )}
+                </>
+              )}
+
+              {form.subcategoria === "TELEFONIA_CONMUTADOR" && (
                 <FormControl fullWidth required>
                   <InputLabel>Tipo de solicitud</InputLabel>
                   <Select
@@ -668,7 +740,7 @@ export const SolicitudNewPage = () => {
                     label="Tipo de solicitud"
                     onChange={(e) => set("subTipo", e.target.value)}
                   >
-                    {SUB_TIPO_EQUIPOS.map((s) => (
+                    {SUB_TIPO_TELEFONIA.map((s) => (
                       <MenuItem key={s.value} value={s.value}>
                         {s.label}
                       </MenuItem>

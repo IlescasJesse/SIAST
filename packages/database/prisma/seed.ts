@@ -66,7 +66,7 @@ async function main() {
     },
     {
       nombre: "REDES",
-      subcategorias: ["RED_INTERNET"],
+      subcategorias: ["RED_INTERNET", "TELEFONIA_CONMUTADOR"],
       rolesIncluidos: ["RESPONSABLE_REDES", "TECNICO_REDES"],
     },
     {

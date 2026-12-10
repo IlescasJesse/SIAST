@@ -144,6 +144,38 @@ describe("crearTicket — levantamiento de solicitudes", () => {
     ]);
   });
 
+  it("guarda las respuestas de las preguntas guía de Equipos cuando llevan al tipo elegido", async () => {
+    const escrito = prepararAlta();
+    const respuestasAsistente = [
+      { pregunta: "¿Con qué necesitas ayuda?", respuesta: "Impresora o escáner" },
+      { pregunta: "¿La impresora ya imprime en otros equipos de tu oficina?", respuesta: "No sé" },
+    ];
+    await tickets.crearTicket(ADMIN, {
+      ...solicitud,
+      subcategoria: "EQUIPOS_DISPOSITIVOS",
+      subTipo: "REVISION_IMPRESORA",
+      respuestasAsistente,
+    });
+    assert.deepEqual(escrito.tickets[0].respuestasGuia, respuestasAsistente);
+  });
+
+  it("no guarda respuestas de Equipos que no coinciden con el tipo elegido", async () => {
+    const escrito = prepararAlta();
+    await tickets.crearTicket(ADMIN, {
+      ...solicitud,
+      subcategoria: "EQUIPOS_DISPOSITIVOS",
+      subTipo: "IMPRESORA_NUEVA_EN_RED",
+      respuestasAsistente: [
+        { pregunta: "¿Con qué necesitas ayuda?", respuesta: "Impresora o escáner" },
+        {
+          pregunta: "¿La impresora ya imprime en otros equipos de tu oficina?",
+          respuesta: "No sé",
+        },
+      ],
+    });
+    assert.equal(escrito.tickets[0].respuestasGuia, undefined);
+  });
+
   it("el servidor rechaza una solicitud con asunto y descripción vacíos (400)", async () => {
     prepararAlta();
     await assert.rejects(

@@ -40,6 +40,7 @@ export const SubcategoriaTicketSchema = z.enum([
   "CUENTAS_DOMINIO",
   "CORREO_OUTLOOK",
   "PORTALES_WEB",
+  "TELEFONIA_CONMUTADOR",
   // Servicios Generales
   "SANITARIOS",
   "ILUMINACION",
@@ -362,6 +363,7 @@ export const SUBCATEGORIAS_POR_CATEGORIA: Record<CategoriaTicket, SubcategoriaTi
     "CUENTAS_DOMINIO",
     "CORREO_OUTLOOK",
     "PORTALES_WEB",
+    "TELEFONIA_CONMUTADOR",
   ],
   SERVICIOS: ["SANITARIOS", "ILUMINACION", "MOVILIDAD"],
   RECURSOS_MATERIALES: [
@@ -394,9 +396,10 @@ export const LABEL_SUBCATEGORIA: Record<SubcategoriaTicket, string> = {
   SISTEMAS_INSTITUCIONALES: "Sistemas Institucionales",
   EQUIPOS_DISPOSITIVOS: "Equipos y Dispositivos",
   RED_INTERNET: "Red e Internet",
-  CUENTAS_DOMINIO: "Cuentas y Dominio Institucional",
+  CUENTAS_DOMINIO: "Cuenta de dominio (inicio de sesión en tu computadora)",
   CORREO_OUTLOOK: "Correo Institucional",
   PORTALES_WEB: "Portales Web",
+  TELEFONIA_CONMUTADOR: "Telefonía / Conmutador",
   // Servicios Generales
   SANITARIOS: "Sanitarios",
   ILUMINACION: "Iluminación",
@@ -418,11 +421,13 @@ export const DESCRIPCION_SUBCATEGORIA: Record<SubcategoriaTicket, string> = {
   RED_INTERNET:
     "Sin acceso a Internet, conexión lenta o solicitud para habilitar acceso en tu equipo o área de trabajo.",
   CUENTAS_DOMINIO:
-    "Problemas con tu cuenta institucional: contraseña bloqueada, no puedes iniciar sesión, permisos incorrectos o creación de usuario de dominio.",
+    "Tu usuario para iniciar sesión en la computadora (Windows): restablecer contraseña, error al iniciar sesión o alta de usuario para personal de nuevo ingreso. Para la contraseña del correo, elige Correo Institucional.",
   CORREO_OUTLOOK:
     "Correo oficial de la Secretaría de Finanzas: creación, modificación, aumento de capacidad, verificación en 2 pasos y configuración en Outlook.",
   PORTALES_WEB:
     "Soporte y actualización de los portales web institucionales: portal de la Secretaría de Finanzas y portal de Transparencia.",
+  TELEFONIA_CONMUTADOR:
+    "Extensiones telefónicas y conmutador: solicitar una extensión, cambio de titular, fallas en la extensión o el teléfono y cambio de privilegios de marcación.",
   // Servicios Generales
   SANITARIOS:
     "Reporte de fallas en sanitarios, lavabos, cisternas u otras instalaciones hidráulicas del edificio.",
@@ -489,19 +494,85 @@ export const LABEL_ROL: Record<string, string> = {
 
 // Subtipos para EQUIPOS_DISPOSITIVOS — usados en el formulario de nueva solicitud
 export const SUB_TIPO_EQUIPOS = [
-  { value: "EQUIPO_NUEVO_CON_RED", label: "Equipo nuevo / Configuración inicial (con red)" },
-  { value: "EQUIPO_NUEVO_SIN_RED", label: "Equipo nuevo / Configuración inicial (sin internet)" },
-  { value: "REINSTALACION_FORMATEO", label: "Reinstalación y formateo" },
-  { value: "FALLA_IMPRESORA", label: "Falla de impresora o periférico" },
-  { value: "INSTALAR_SOFTWARE", label: "Instalar software" },
-  { value: "IMPRESORA_NUEVA_EN_RED", label: "Impresora nueva (configurar en red)" },
+  {
+    value: "CONFIGURAR_IMPRESORA",
+    label: "Impresora: configurarla en mi equipo (ya imprime en otros equipos)",
+  },
+  { value: "IMPRESORA_NUEVA_EN_RED", label: "Impresora nueva de fábrica: instalación en red" },
+  { value: "FALLA_IMPRESORA", label: "Impresora: falla (ya imprimía y dejó de funcionar)" },
+  { value: "REVISION_IMPRESORA", label: "Impresora: revisión (no sé qué necesita)" },
+  {
+    value: "EQUIPO_NUEVO_CON_RED",
+    label: "Computadora nueva: configuración inicial con red de la Secretaría",
+  },
+  { value: "EQUIPO_NUEVO_SIN_RED", label: "Computadora nueva: configuración inicial sin red" },
+  {
+    value: "MANTENIMIENTO_CORRECTIVO",
+    label: "Computadora: mantenimiento correctivo (falla, lenta o no enciende)",
+  },
+  { value: "REINSTALACION_FORMATEO", label: "Computadora: formateo y reinstalación" },
   {
     value: "MANTENIMIENTO_PREVENTIVO",
-    label: "Mantenimiento preventivo (Antivirus, revisión periódica)",
+    label: "Computadora: mantenimiento preventivo (revisión periódica, antivirus)",
   },
-  { value: "MANTENIMIENTO_CORRECTIVO", label: "Mantenimiento correctivo (Reparación de fallas)" },
-  { value: "CONFIGURAR_IMPRESORA", label: "Configurar impresora (ya instalada) en equipo" },
+  { value: "INSTALAR_SOFTWARE", label: "Computadora: instalar un programa" },
+  { value: "REVISION_EQUIPO", label: "Computadora: revisión (no sé qué necesita)" },
 ];
+
+/**
+ * Preguntas guía de Equipos y dispositivos: cada respuesta lleva a otra pregunta o elige el
+ * tipo (subTipo) y con él el proceso. "No sé" manda a una revisión: el técnico evalúa en
+ * sitio y desde el detalle cambia al proceso correcto.
+ */
+export type NodoAsistente = {
+  pregunta: string;
+  opciones: { label: string; subTipo?: string; siguiente?: NodoAsistente }[];
+};
+
+export const ASISTENTE_EQUIPOS: NodoAsistente = {
+  pregunta: "¿Con qué necesitas ayuda?",
+  opciones: [
+    {
+      label: "Impresora o escáner",
+      siguiente: {
+        pregunta: "¿La impresora ya imprime en otros equipos de tu oficina?",
+        opciones: [
+          { label: "Sí, solo falta configurarla en mi equipo", subTipo: "CONFIGURAR_IMPRESORA" },
+          { label: "No, es nueva de fábrica (recién llegó)", subTipo: "IMPRESORA_NUEVA_EN_RED" },
+          { label: "Ya imprimía y dejó de funcionar", subTipo: "FALLA_IMPRESORA" },
+          { label: "No sé", subTipo: "REVISION_IMPRESORA" },
+        ],
+      },
+    },
+    {
+      label: "Computadora",
+      siguiente: {
+        pregunta: "¿Qué necesitas?",
+        opciones: [
+          {
+            label: "Dejar lista una computadora nueva",
+            siguiente: {
+              pregunta: "¿Debe conectarse a la red de la Secretaría?",
+              opciones: [
+                { label: "Sí", subTipo: "EQUIPO_NUEVO_CON_RED" },
+                { label: "No", subTipo: "EQUIPO_NUEVO_SIN_RED" },
+                { label: "No sé", subTipo: "REVISION_EQUIPO" },
+              ],
+            },
+          },
+          {
+            label: "Tiene una falla, está lenta o no enciende",
+            subTipo: "MANTENIMIENTO_CORRECTIVO",
+          },
+          { label: "Formatearla o reinstalarla", subTipo: "REINSTALACION_FORMATEO" },
+          { label: "Revisión periódica o antivirus", subTipo: "MANTENIMIENTO_PREVENTIVO" },
+          { label: "Instalar un programa", subTipo: "INSTALAR_SOFTWARE" },
+          { label: "No sé", subTipo: "REVISION_EQUIPO" },
+        ],
+      },
+    },
+  ],
+};
 
 // ============================================================
 // RECURSOS MATERIALES
@@ -580,6 +651,7 @@ export const FOLIO_PREFIX: Record<string, string> = {
   "TECNOLOGIAS-CUENTAS_DOMINIO": "TEC-DOM",
   "TECNOLOGIAS-CORREO_OUTLOOK": "TEC-COR",
   "TECNOLOGIAS-PORTALES_WEB": "TEC-WEB",
+  "TECNOLOGIAS-TELEFONIA_CONMUTADOR": "TEC-TEL",
   // Servicios Generales
   "SERVICIOS-SANITARIOS": "SER-SAN",
   "SERVICIOS-ILUMINACION": "SER-ILU",
@@ -606,6 +678,9 @@ export const SUBTIPO_EQUIPOS = {
   IMPRESORA_NUEVA_EN_RED: "IMPRESORA_NUEVA_EN_RED",
   MANTENIMIENTO_PREVENTIVO: "MANTENIMIENTO_PREVENTIVO",
   MANTENIMIENTO_CORRECTIVO: "MANTENIMIENTO_CORRECTIVO",
+  CONFIGURAR_IMPRESORA: "CONFIGURAR_IMPRESORA",
+  REVISION_IMPRESORA: "REVISION_IMPRESORA",
+  REVISION_EQUIPO: "REVISION_EQUIPO",
 } as const;
 
 // Sub-tipos para RED_INTERNET
@@ -617,6 +692,8 @@ export const SUBTIPO_RED = {
 // Sub-tipos para CUENTAS_DOMINIO
 export const SUBTIPO_CUENTAS = {
   CREACION_USUARIO: "CREACION_USUARIO",
+  RESTABLECER_CONTRASENA_DOMINIO: "RESTABLECER_CONTRASENA_DOMINIO",
+  ERROR_INICIO_SESION_DOMINIO: "ERROR_INICIO_SESION_DOMINIO",
   SOPORTE_DOMINIO: "SOPORTE_DOMINIO",
 } as const;
 
@@ -666,8 +743,24 @@ export const SUB_TIPO_PORTALES = [
 ];
 
 export const SUB_TIPO_CUENTAS = [
-  { value: "CREACION_USUARIO", label: "Creación de usuario" },
+  {
+    value: "RESTABLECER_CONTRASENA_DOMINIO",
+    label: "Restablecer contraseña de dominio (inicio de sesión en tu computadora)",
+  },
+  { value: "ERROR_INICIO_SESION_DOMINIO", label: "Error al iniciar sesión con cuenta de dominio" },
+  { value: "CREACION_USUARIO", label: "Alta de usuario de dominio (personal de nuevo ingreso)" },
   { value: "SOPORTE_DOMINIO", label: "Soporte de dominio" },
+];
+
+// Tipos de TELEFONIA_CONMUTADOR — los atiende Redes
+export const SUB_TIPO_TELEFONIA = [
+  { value: "SOLICITUD_EXTENSION", label: "Extensión: solicitar una extensión nueva" },
+  { value: "CAMBIO_TITULAR_EXTENSION", label: "Extensión: cambio de titular" },
+  { value: "FALLA_EXTENSION", label: "Extensión o teléfono: falla" },
+  {
+    value: "CAMBIO_PRIVILEGIOS_MARCACION",
+    label: "Extensión: cambio de privilegios de marcación",
+  },
 ];
 
 // Tipos de solicitud (subTipo) por subcategoría: definen qué proceso (ProcesoDefinicion)
@@ -679,6 +772,7 @@ export const SUB_TIPOS_POR_SUBCATEGORIA: Record<string, { value: string; label: 
   CUENTAS_DOMINIO: SUB_TIPO_CUENTAS,
   CORREO_OUTLOOK: SUB_TIPO_CORREO,
   PORTALES_WEB: SUB_TIPO_PORTALES,
+  TELEFONIA_CONMUTADOR: SUB_TIPO_TELEFONIA,
 };
 
 // Preguntas guía de la nueva solicitud, por subcategoría: ayudan al técnico (y en el futuro a
@@ -708,6 +802,7 @@ export const SUBCATEGORIAS_SUBTIPO_OBLIGATORIO = [
   "EQUIPOS_DISPOSITIVOS",
   "SISTEMAS_INSTITUCIONALES",
   "PORTALES_WEB",
+  "TELEFONIA_CONMUTADOR",
 ];
 
 // ============================================================

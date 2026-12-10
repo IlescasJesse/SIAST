@@ -125,7 +125,7 @@ const PROCESO_SEED_MAP: Record<string, ProcesoSeedInfo> = {
   },
   // CUENTAS_DOMINIO
   "CUENTAS_DOMINIO:CREACION_USUARIO": {
-    nombre: "Creación de usuario de dominio",
+    nombre: "Alta de usuario de dominio (personal de nuevo ingreso)",
     tipoFlujo: "DIRECTO",
     pasos: [
       {
@@ -134,6 +134,48 @@ const PROCESO_SEED_MAP: Record<string, ProcesoSeedInfo> = {
         nombre: "Creación de usuario de dominio por Redes",
       },
     ],
+  },
+  "CUENTAS_DOMINIO:RESTABLECER_CONTRASENA_DOMINIO": {
+    nombre: "Restablecer contraseña de dominio",
+    tipoFlujo: "DIRECTO",
+    pasos: [{ orden: 1, rolRequerido: "TECNICO_REDES", nombre: "Atención de cuenta de dominio" }],
+  },
+  "CUENTAS_DOMINIO:ERROR_INICIO_SESION_DOMINIO": {
+    nombre: "Error al iniciar sesión con cuenta de dominio",
+    tipoFlujo: "DIRECTO",
+    pasos: [{ orden: 1, rolRequerido: "TECNICO_REDES", nombre: "Atención de cuenta de dominio" }],
+  },
+  // TELEFONIA_CONMUTADOR — Telefonía / Conmutador, lo atiende Redes (1 paso)
+  "TELEFONIA_CONMUTADOR:SOLICITUD_EXTENSION": {
+    nombre: "Solicitud de extensión nueva",
+    tipoFlujo: "DIRECTO",
+    pasos: [{ orden: 1, rolRequerido: "TECNICO_REDES", nombre: "Atención de telefonía por Redes" }],
+  },
+  "TELEFONIA_CONMUTADOR:CAMBIO_TITULAR_EXTENSION": {
+    nombre: "Cambio de titular de extensión",
+    tipoFlujo: "DIRECTO",
+    pasos: [{ orden: 1, rolRequerido: "TECNICO_REDES", nombre: "Atención de telefonía por Redes" }],
+  },
+  "TELEFONIA_CONMUTADOR:FALLA_EXTENSION": {
+    nombre: "Falla en extensión o teléfono",
+    tipoFlujo: "DIRECTO",
+    pasos: [{ orden: 1, rolRequerido: "TECNICO_REDES", nombre: "Atención de telefonía por Redes" }],
+  },
+  "TELEFONIA_CONMUTADOR:CAMBIO_PRIVILEGIOS_MARCACION": {
+    nombre: "Cambio de privilegios de marcación",
+    tipoFlujo: "DIRECTO",
+    pasos: [{ orden: 1, rolRequerido: "TECNICO_REDES", nombre: "Atención de telefonía por Redes" }],
+  },
+  // Revisiones (respuesta "No sé" en las preguntas guía): Soporte TI evalúa y reclasifica
+  "EQUIPOS_DISPOSITIVOS:REVISION_IMPRESORA": {
+    nombre: "Revisión de impresora",
+    tipoFlujo: "DIRECTO",
+    pasos: [{ orden: 1, rolRequerido: "TECNICO_TI", nombre: "Revisión en sitio por Soporte TI" }],
+  },
+  "EQUIPOS_DISPOSITIVOS:REVISION_EQUIPO": {
+    nombre: "Revisión de computadora",
+    tipoFlujo: "DIRECTO",
+    pasos: [{ orden: 1, rolRequerido: "TECNICO_TI", nombre: "Revisión en sitio por Soporte TI" }],
   },
   // RED_INTERNET — fallback subcategoría completa (sin subTipo)
   RED_INTERNET: {

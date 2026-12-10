@@ -13,6 +13,8 @@ import {
   CATEGORIAS_ACTIVAS,
   SUBCATEGORIAS_ACTIVAS,
   PREGUNTAS_GUIA,
+  ASISTENTE_EQUIPOS,
+  type NodoAsistente,
 } from "@stf/shared";
 import {
   esResponsable,
@@ -375,6 +377,7 @@ export const crearTicket = async (
     disponibleHasta?: string | null;
     extension?: string | null; // extensión telefónica del solicitante
     respuestasGuia?: Record<string, string> | null; // { clave: value } de PREGUNTAS_GUIA
+    respuestasAsistente?: { pregunta?: unknown; respuesta?: unknown }[] | null; // preguntas guía de Equipos
   },
 ) => {
   // Validación en servidor: la API no depende de que el formulario web haya validado
@@ -505,6 +508,23 @@ export const crearTicket = async (
       throw Object.assign(new Error(`Responde: ${p.pregunta}`), { status: 400 });
     }
     respuestasGuia.push({ pregunta: p.pregunta, respuesta: opcion.label });
+  }
+  // Preguntas guía de Equipos: se guardan solo si siguen el árbol y llevan al tipo elegido
+  if (subcategoriaVal === "EQUIPOS_DISPOSITIVOS" && Array.isArray(body.respuestasAsistente)) {
+    const camino: { pregunta: string; respuesta: string }[] = [];
+    let nodo: NodoAsistente | undefined = ASISTENTE_EQUIPOS;
+    let subTipoFinal: string | undefined;
+    for (const r of body.respuestasAsistente.slice(0, 5)) {
+      if (!nodo || r?.pregunta !== nodo.pregunta) break;
+      const opcion: NodoAsistente["opciones"][number] | undefined = nodo.opciones.find(
+        (o) => o.label === r?.respuesta,
+      );
+      if (!opcion) break;
+      camino.push({ pregunta: nodo.pregunta, respuesta: opcion.label });
+      subTipoFinal = opcion.subTipo;
+      nodo = opcion.siguiente;
+    }
+    if (subTipoFinal && subTipoFinal === body.subTipo) respuestasGuia.push(...camino);
   }
 
   // Verificar que el usuario staff existe en DB (JWT puede ser stale si se re-seeded)
@@ -723,6 +743,7 @@ const CATEGORIA_POR_SUBCATEGORIA: Record<string, string> = {
   CUENTAS_DOMINIO: "TECNOLOGIAS",
   CORREO_OUTLOOK: "TECNOLOGIAS",
   PORTALES_WEB: "TECNOLOGIAS",
+  TELEFONIA_CONMUTADOR: "TECNOLOGIAS",
   SANITARIOS: "SERVICIOS",
   ILUMINACION: "SERVICIOS",
   MOVILIDAD: "SERVICIOS",
