@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.17.2 — 2026-12-10 · ARREGLO
+
+- Subir el límite de adjuntos a 20 MB por archivo y mostrar formatos permitidos (Adjuntos) — Jesse Ilescas (`c205067`)
+- Ampliar la descripción de las solicitudes a 1000 caracteres (Nueva solicitud, API) — Jesse Ilescas (`8484fb9`)
+
 ## v1.17.1 — 2026-12-10 · ARREGLO
 
 - Corregir la tabla de honorarios que aplastaba la columna de correo en laptops (Honorarios) — Jesse Ilescas (`dfcb100`)
