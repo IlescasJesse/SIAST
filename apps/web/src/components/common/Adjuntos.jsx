@@ -133,7 +133,7 @@ export function AdjuntosSelector({ adjuntos, compacto = false, soloBoton, soloPr
   const inputRef = useRef(null);
   const { archivos, error, agregar, quitar } = adjuntos;
   const lleno = archivos.length >= ADJUNTOS_MAX_ARCHIVOS;
-  const ayuda = `Imágenes, PDF, Word, Excel, PowerPoint o texto · máx. ${MAX_MB} MB · hasta ${ADJUNTOS_MAX_ARCHIVOS} archivos`;
+  const ayuda = `Imágenes, PDF, Word, Excel, PowerPoint o texto · máx. ${MAX_MB} MB por archivo · hasta ${ADJUNTOS_MAX_ARCHIVOS} archivos`;
 
   const boton = (
     <>
@@ -161,18 +161,27 @@ export function AdjuntosSelector({ adjuntos, compacto = false, soloBoton, soloPr
           </span>
         </Tooltip>
       ) : (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<AttachFileIcon />}
-            onClick={() => inputRef.current?.click()}
-            disabled={disabled || lleno}
-          >
-            Adjuntar archivo
-          </Button>
-          <Typography variant="caption" color="text.secondary">
-            o pega una captura con Ctrl+V · {ayuda}
+        <Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<AttachFileIcon />}
+              onClick={() => inputRef.current?.click()}
+              disabled={disabled || lleno}
+            >
+              Adjuntar archivo
+            </Button>
+            <Typography variant="caption" color="text.secondary">
+              o pega una captura con Ctrl+V
+            </Typography>
+          </Box>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
+            <strong>Formatos permitidos:</strong> imágenes (PNG, JPG, WEBP, GIF), PDF, Word (DOC,
+            DOCX), Excel (XLS, XLSX, CSV), PowerPoint (PPT, PPTX) y texto (TXT).
+            <br />
+            <strong>Peso máximo:</strong> {MAX_MB} MB por archivo · hasta {ADJUNTOS_MAX_ARCHIVOS}{" "}
+            archivos por envío.
           </Typography>
         </Box>
       )}

@@ -330,7 +330,7 @@ export const MAX_TICKETS_ACTIVOS_EMPLEADO = 4;
  * tipo y firma del archivo); el frontend usa estas constantes solo para UX.
  */
 export const ADJUNTOS_MAX_ARCHIVOS = 5;
-export const ADJUNTOS_MAX_BYTES = 10 * 1024 * 1024; // 10 MB por archivo
+export const ADJUNTOS_MAX_BYTES = 20 * 1024 * 1024; // 20 MB por archivo
 /** Extensión permitida → tipos MIME aceptados para esa extensión. */
 export const ADJUNTOS_TIPOS: Record<string, ReadonlyArray<string>> = {
   png: ["image/png"],
