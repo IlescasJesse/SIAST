@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.20.2 — 2026-12-10 · ARREGLO
+
+- Pedir confirmar identidad al restablecer contraseña de dominio y verificación en 2 pasos, y desactivar Desarrollo de aplicación duplicado en Equipos (procesos) — Jesse Ilescas (`45fc332`)
+
 ## v1.20.1 — 2026-12-10 · ARREGLO
 
 - Pasar Cuenta de dominio al área Redes (migración, seed) — Jesse Ilescas (`e1e816d`)
