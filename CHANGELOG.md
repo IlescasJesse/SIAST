@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.19.0 — 2026-12-10 · MENOR
+
+- Preguntar cómo se conecta el equipo (cable o WiFi) en solicitudes de Red e Internet (Nueva solicitud, Detalle) — Jesse Ilescas (`2b84e30`)
+
 ## v1.18.2 — 2026-12-10 · ARREGLO
 
 - Corregir las pruebas de alta de solicitudes que fallaban por la extensión obligatoria y agregar pruebas de descripción y categorías desactivadas (pruebas API) — Jesse Ilescas (`815419e`)
