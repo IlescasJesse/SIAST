@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.18.2 — 2026-12-10 · ARREGLO
+
+- Corregir las pruebas de alta de solicitudes que fallaban por la extensión obligatoria y agregar pruebas de descripción y categorías desactivadas (pruebas API) — Jesse Ilescas (`815419e`)
+
 ## v1.18.1 — 2026-12-10 · ARREGLO
 
 - Desactivar las categorías Servicios Generales y Recursos Materiales para solicitudes nuevas (Nueva solicitud, Detalle, API) — Jesse Ilescas (`c92d259`)
