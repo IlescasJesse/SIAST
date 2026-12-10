@@ -96,9 +96,9 @@ describe("Reglas de negocio", () => {
   it("MAX_TICKETS_ACTIVOS_EMPLEADO es 4", () => {
     assert.equal(MAX_TICKETS_ACTIVOS_EMPLEADO, 4);
   });
-  it("adjuntos: máximo 5 archivos de 10 MB; JPG admitido como image/jpeg", () => {
+  it("adjuntos: máximo 5 archivos de 20 MB; JPG admitido como image/jpeg", () => {
     assert.equal(ADJUNTOS_MAX_ARCHIVOS, 5);
-    assert.equal(ADJUNTOS_MAX_BYTES, 10 * 1024 * 1024);
+    assert.equal(ADJUNTOS_MAX_BYTES, 20 * 1024 * 1024);
     assert.deepEqual(ADJUNTOS_TIPOS.jpg, ["image/jpeg"]);
     assert.deepEqual(ADJUNTOS_TIPOS.jpeg, ["image/jpeg"]);
     assert.equal(ADJUNTOS_TIPOS.exe, undefined);
