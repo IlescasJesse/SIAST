@@ -1,6 +1,6 @@
 {
   "name": "@stf/database",
-  "version": "1.22.2",
+  "version": "1.22.3",
   "private": true,
   "scripts": {
     "db:migrate": "prisma migrate dev",

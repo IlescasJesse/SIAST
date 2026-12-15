@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.22.3 — 2026-12-15 · ARREGLO
+
+- Corregir filas que desaparecían al pasar el mouse en las tablas de eficiencia y rendimiento (Métricas) — Jesse Ilescas (`a12c46d`)
+
 ## v1.22.2 — 2026-12-15 · ARREGLO
 
 - Mover el botón Agregar personal de honorarios a la esquina superior derecha (Honorarios) — Jesse Ilescas (`a12a5eb`)
