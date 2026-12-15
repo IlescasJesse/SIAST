@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.21.0 — 2026-12-15 · MENOR
+
+- Distinguir Impresora, Escáner o Multifuncional en las preguntas guía de Equipos y ofrecer solo las fallas que tiene cada equipo (Nueva solicitud) — Jesse Ilescas (`c68e909`)
+
 ## v1.20.2 — 2026-12-10 · ARREGLO
 
 - Pedir confirmar identidad al restablecer contraseña de dominio y verificación en 2 pasos, y desactivar Desarrollo de aplicación duplicado en Equipos (procesos) — Jesse Ilescas (`45fc332`)
