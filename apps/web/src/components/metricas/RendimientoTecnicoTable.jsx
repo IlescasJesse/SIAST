@@ -2,6 +2,7 @@ import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Paper, Typography, Tooltip,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import { formatLabel } from "./utils.js";
 import PropTypes from "prop-types";
 
@@ -38,7 +39,7 @@ export function RendimientoTecnicoTable({ rows, onRowClick }) {
                 onClick={() => onRowClick(row)}
                 sx={{
                   cursor: "pointer",
-                  "&:hover": { bgcolor: "primary.main", opacity: 0.04 },
+                  "&:hover": { bgcolor: (t) => alpha(t.palette.primary.main, 0.08) },
                   "& td": { fontSize: 13 },
                 }}
               >
