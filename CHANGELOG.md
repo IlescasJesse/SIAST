@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.22.2 — 2026-12-15 · ARREGLO
+
+- Mover el botón Agregar personal de honorarios a la esquina superior derecha (Honorarios) — Jesse Ilescas (`a12a5eb`)
+
 ## v1.22.1 — 2026-12-15 · ARREGLO
 
 - Mover el registro de honorarios a una ventana con botón Agregar personal de honorarios (Honorarios) — Jesse Ilescas (`e5db9a1`)
