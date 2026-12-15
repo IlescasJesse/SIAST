@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.22.0 — 2026-12-15 · MENOR
+
+- Precargar nombre, puesto, ubicación y extensión del empleado al escribir su RFC (Nueva solicitud) — Jesse Ilescas (`9942c8f`)
+
 ## v1.21.2 — 2026-12-15 · ARREGLO
 
 - Reunir ubicación, extensión y horario en Información del solicitante y compactar el formulario para verlo sin scroll (Nueva solicitud) — Jesse Ilescas (`a1b8625`)
