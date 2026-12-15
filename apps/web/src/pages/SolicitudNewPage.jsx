@@ -274,7 +274,8 @@ export const SolicitudNewPage = () => {
     subTipo: "",
     respuestasGuia: {},
     asistente: [],
-    ubicacionAreaId: user?.areaId ?? "",
+    // Empleado: su área. Mesa/Admin: se llena con el área del empleado al escribir el RFC
+    ubicacionAreaId: user?.rol === "EMPLEADO" ? (user?.areaId ?? "") : "",
     rfcSolicitante: "",
   });
 
@@ -306,21 +307,37 @@ export const SolicitudNewPage = () => {
       .catch(() => setExtensionRegistrada(null));
   }, []);
 
-  // Mesa de Ayuda / Admin: al completar el RFC se consulta la extensión del solicitante
+  // Mesa de Ayuda / Admin: al completar el RFC se traen los datos del empleado y se
+  // precarga la tarjeta (nombre, puesto, ubicación y extensión). Lo que ya se haya
+  // elegido a mano (ubicación) no se pisa.
+  // solicitante: undefined = sin consultar, "cargando", null = no existe, objeto = encontrado
+  const [solicitante, setSolicitante] = useState(undefined);
+  const ubicacionManualRef = useRef(false);
   useEffect(() => {
     if (user?.rol === "EMPLEADO") return;
     const rfc = form.rfcSolicitante.trim();
     setExtensionRegistrada(undefined);
+    setSolicitante(undefined);
     if (rfc.length < 12) return;
     let vigente = true;
+    setSolicitante("cargando");
     getSolicitante(rfc)
       .then((emp) => {
         if (!vigente) return;
+        setSolicitante(emp);
         const ext = emp?.extension?.trim() || null;
         setExtensionRegistrada(ext);
-        setExtension(ext ?? "");
+        if (ext) setExtension(ext);
+        if (emp?.areaId && !ubicacionManualRef.current) {
+          set("ubicacionAreaId", emp.areaId);
+          setFocusAreaId(emp.areaId);
+        }
       })
-      .catch(() => vigente && setExtensionRegistrada(null));
+      .catch(() => {
+        if (!vigente) return;
+        setSolicitante(null);
+        setExtensionRegistrada(null);
+      });
     return () => {
       vigente = false;
     };
@@ -534,6 +551,7 @@ export const SolicitudNewPage = () => {
   );
 
   const onAreaChange = (areaId) => {
+    ubicacionManualRef.current = true;
     set("ubicacionAreaId", areaId);
     // Zoom al área elegida en el selector — mismo mecanismo FLY_TO_AREA que
     // el zoom automático al área del empleado.
@@ -541,6 +559,12 @@ export const SolicitudNewPage = () => {
   };
 
   // Ubicación: precargada con el área del solicitante; editable por si el problema está en otra área
+  const areaSolicitanteId =
+    user?.rol === "EMPLEADO"
+      ? user?.areaId
+      : solicitante && typeof solicitante === "object"
+        ? solicitante.areaId
+        : null;
   const campoUbicacion = loadingAreas ? (
     <Skeleton variant="rectangular" height={56} sx={{ borderRadius: 1 }} />
   ) : (
@@ -559,8 +583,12 @@ export const SolicitudNewPage = () => {
         return (
           <li key={key} {...rest}>
             {a.label}
-            {a.id === user?.areaId && (
-              <Chip label="Tu área" size="small" sx={{ ml: 1, height: 18 }} />
+            {a.id === areaSolicitanteId && (
+              <Chip
+                label={user?.rol === "EMPLEADO" ? "Tu área" : "Área del empleado"}
+                size="small"
+                sx={{ ml: 1, height: 18 }}
+              />
             )}
           </li>
         );
@@ -572,8 +600,10 @@ export const SolicitudNewPage = () => {
           required
           placeholder="Escribe para buscar el área…"
           helperText={
-            user?.areaId && form.ubicacionAreaId === user.areaId
-              ? "Es tu área asignada. Cámbiala si el problema está en otro lugar."
+            areaSolicitanteId && form.ubicacionAreaId === areaSolicitanteId
+              ? user?.rol === "EMPLEADO"
+                ? "Es tu área asignada. Cámbiala si el problema está en otro lugar."
+                : "Es el área del empleado. Cámbiala si el problema está en otro lugar."
               : undefined
           }
         />
@@ -677,12 +707,44 @@ export const SolicitudNewPage = () => {
                           fullWidth
                           required
                           inputProps={{ maxLength: 13 }}
+                          InputProps={{
+                            endAdornment:
+                              solicitante === "cargando" ? <CircularProgress size={16} /> : null,
+                          }}
+                          error={solicitante === null && form.rfcSolicitante.trim().length === 13}
+                          helperText={
+                            solicitante === null && form.rfcSolicitante.trim().length === 13
+                              ? "No hay un empleado activo con ese RFC"
+                              : undefined
+                          }
                         />
                       </Grid>
                       <Grid item xs={12} sm={4}>
                         {campoExtension}
                       </Grid>
                     </Grid>
+                    {solicitante && typeof solicitante === "object" && (
+                      <Box>
+                        <Typography fontWeight={600}>
+                          {solicitante.nombreCompleto}
+                          {solicitante.esHonorarios && (
+                            <Chip label="Honorarios" size="small" sx={{ ml: 1, height: 20 }} />
+                          )}
+                        </Typography>
+                        {(solicitante.puesto ||
+                          solicitante.adscripcion ||
+                          solicitante.departamento) && (
+                          <Typography variant="body2" color="text.secondary">
+                            {[
+                              solicitante.puesto,
+                              solicitante.adscripcion ?? solicitante.departamento,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </Typography>
+                        )}
+                      </Box>
+                    )}
                     {campoUbicacion}
                   </>
                 )}

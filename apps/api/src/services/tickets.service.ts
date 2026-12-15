@@ -1805,7 +1805,17 @@ export const obtenerMisPasos = async (user: JwtPayload) => {
 export const obtenerSolicitante = async (rfc: string) =>
   prisma.empleado.findFirst({
     where: { rfc, activo: true },
-    select: { rfc: true, nombreCompleto: true, extension: true },
+    select: {
+      rfc: true,
+      nombreCompleto: true,
+      extension: true,
+      puesto: true,
+      adscripcion: true,
+      departamento: true,
+      areaId: true,
+      piso: true,
+      esHonorarios: true,
+    },
   });
 
 // ── Observadores ────────────────────────────────────────────────────────────

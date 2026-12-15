@@ -244,7 +244,7 @@ export const procesos = async (_req: AuthRequest, res: Response, next: NextFunct
 };
 
 // Datos mínimos del solicitante para el formulario de nueva solicitud (Mesa/Admin):
-// saber si ya tiene extensión registrada.
+// nombre, puesto, adscripción, área y extensión registrada para precargar la tarjeta.
 export const solicitante = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const rfc = String(req.params.rfc ?? "")
