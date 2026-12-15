@@ -216,23 +216,35 @@ export const HonorariosPage = () => {
 
   return (
     <Box>
-      <Typography variant="h5" fontWeight={700} gutterBottom>
-        Personal por honorarios
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Registra personal por honorarios (invitados) que no proviene del SIRH. Accede con su RFC
-        (código por WhatsApp o correo) y opera igual que un empleado: máximo{" "}
-        {MAX_TICKETS_ACTIVOS_EMPLEADO} solicitudes activas.
-      </Typography>
-
-      <Button
-        variant="contained"
-        startIcon={<PersonAddAlt1Icon />}
-        onClick={() => setNuevoAbierto(true)}
-        sx={{ mb: 2 }}
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          gap: 2,
+          flexWrap: "wrap",
+          mb: 3,
+        }}
       >
-        Agregar personal de honorarios
-      </Button>
+        <Box sx={{ flex: 1, minWidth: 280 }}>
+          <Typography variant="h5" fontWeight={700} gutterBottom>
+            Personal por honorarios
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Registra personal por honorarios (invitados) que no proviene del SIRH. Accede con su RFC
+            (código por WhatsApp o correo) y opera igual que un empleado: máximo{" "}
+            {MAX_TICKETS_ACTIVOS_EMPLEADO} solicitudes activas.
+          </Typography>
+        </Box>
+        <Button
+          variant="contained"
+          startIcon={<PersonAddAlt1Icon />}
+          onClick={() => setNuevoAbierto(true)}
+          sx={{ flexShrink: 0 }}
+        >
+          Agregar personal de honorarios
+        </Button>
+      </Box>
 
       {/* Registro de un honorario nuevo: formulario + visor 3D en una ventana */}
       <Dialog
