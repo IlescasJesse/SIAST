@@ -147,8 +147,8 @@ describe("crearTicket — levantamiento de solicitudes", () => {
   it("guarda las respuestas de las preguntas guía de Equipos cuando llevan al tipo elegido", async () => {
     const escrito = prepararAlta();
     const respuestasAsistente = [
-      { pregunta: "¿Con qué necesitas ayuda?", respuesta: "Impresora o escáner" },
-      { pregunta: "¿La impresora ya imprime en otros equipos de tu oficina?", respuesta: "No sé" },
+      { pregunta: "¿Con qué necesitas ayuda?", respuesta: "Impresora (solo imprime)" },
+      { pregunta: "¿Qué necesitas con la impresora?", respuesta: "No sé" },
     ];
     await tickets.crearTicket(ADMIN, {
       ...solicitud,
@@ -166,11 +166,8 @@ describe("crearTicket — levantamiento de solicitudes", () => {
       subcategoria: "EQUIPOS_DISPOSITIVOS",
       subTipo: "IMPRESORA_NUEVA_EN_RED",
       respuestasAsistente: [
-        { pregunta: "¿Con qué necesitas ayuda?", respuesta: "Impresora o escáner" },
-        {
-          pregunta: "¿La impresora ya imprime en otros equipos de tu oficina?",
-          respuesta: "No sé",
-        },
+        { pregunta: "¿Con qué necesitas ayuda?", respuesta: "Impresora (solo imprime)" },
+        { pregunta: "¿Qué necesitas con la impresora?", respuesta: "No sé" },
       ],
     });
     assert.equal(escrito.tickets[0].respuestasGuia, undefined);
