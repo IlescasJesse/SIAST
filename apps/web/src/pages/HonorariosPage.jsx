@@ -30,6 +30,7 @@ import {
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import { BuildingViewer } from "../components/Building3D/BuildingViewer.jsx";
 import { getAreas } from "../api/catalogos.js";
 import { getHonorarios, createHonorarios, updateHonorarios } from "../api/empleados.js";
@@ -71,6 +72,8 @@ export const HonorariosPage = () => {
   const [busqueda, setBusqueda] = useState("");
   // Edición: copia del registro que se está editando (null = ventana cerrada)
   const [edit, setEdit] = useState(null);
+  // Ventana de registro de un honorario nuevo
+  const [nuevoAbierto, setNuevoAbierto] = useState(false);
 
   const cargar = () => {
     setLoading(true);
@@ -199,6 +202,7 @@ export const HonorariosPage = () => {
         severidad: "success",
       });
       setForm(FORM_VACIO);
+      setNuevoAbierto(false);
       cargar();
     } catch (err) {
       avisar({
@@ -221,14 +225,27 @@ export const HonorariosPage = () => {
         {MAX_TICKETS_ACTIVOS_EMPLEADO} solicitudes activas.
       </Typography>
 
-      <Card sx={{ mb: 3 }}>
-        <CardContent>
-          <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-            Registrar nuevo
-          </Typography>
+      <Button
+        variant="contained"
+        startIcon={<PersonAddAlt1Icon />}
+        onClick={() => setNuevoAbierto(true)}
+        sx={{ mb: 2 }}
+      >
+        Agregar personal de honorarios
+      </Button>
+
+      {/* Registro de un honorario nuevo: formulario + visor 3D en una ventana */}
+      <Dialog
+        open={nuevoAbierto}
+        onClose={() => !saving && setNuevoAbierto(false)}
+        maxWidth="lg"
+        fullWidth
+      >
+        <DialogTitle>Agregar personal de honorarios</DialogTitle>
+        <DialogContent dividers>
           <Grid container spacing={2} alignItems="stretch">
             <Grid item xs={12} md={7}>
-              <Box component="form" onSubmit={handleGuardar}>
+              <Box component="form" id="form-nuevo-honorario" onSubmit={handleGuardar}>
                 <Stack spacing={2} sx={{ mt: 1 }}>
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                     <TextField
@@ -310,22 +327,13 @@ export const HonorariosPage = () => {
                       fullWidth
                     />
                   </Stack>
-                  <Box>
-                    <Button type="submit" variant="contained" disabled={!puedeGuardar || saving}>
-                      {saving ? (
-                        <CircularProgress size={20} color="inherit" />
-                      ) : (
-                        "Registrar honorario"
-                      )}
-                    </Button>
-                  </Box>
                 </Stack>
               </Box>
             </Grid>
 
             {/* Visor 3D: enfoca el área elegida; un clic en el mapa también la selecciona */}
             <Grid item xs={12} md={5}>
-              <Box sx={{ height: { xs: 320, md: "100%" }, minHeight: { md: 420 } }}>
+              <Box sx={{ height: { xs: 320, md: "100%" }, minHeight: { md: 400 } }}>
                 <BuildingViewer
                   focusAreaId={form.areaId ?? undefined}
                   raiseArea
@@ -337,8 +345,21 @@ export const HonorariosPage = () => {
               </Box>
             </Grid>
           </Grid>
-        </CardContent>
-      </Card>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setNuevoAbierto(false)} disabled={saving}>
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            form="form-nuevo-honorario"
+            variant="contained"
+            disabled={!puedeGuardar || saving}
+          >
+            {saving ? <CircularProgress size={20} color="inherit" /> : "Registrar honorario"}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Card>
         <CardContent>
