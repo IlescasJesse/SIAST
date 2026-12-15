@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.21.2 — 2026-12-15 · ARREGLO
+
+- Reunir ubicación, extensión y horario en Información del solicitante y compactar el formulario para verlo sin scroll (Nueva solicitud) — Jesse Ilescas (`a1b8625`)
+
 ## v1.21.1 — 2026-12-15 · ARREGLO
 
 - Poner Impresora, Escáner y Multifuncional en la primera pregunta guía y mover la Ubicación a la tarjeta del solicitante (Nueva solicitud) — Jesse Ilescas (`c0b1675`)
