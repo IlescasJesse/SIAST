@@ -41,6 +41,25 @@ import { filtrarAreas } from "../utils/busquedaAreas.js";
 const RFC_REGEX = /^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Correos de un honorario para la tabla: separa los que vengan juntos en un campo
+// (coma, punto y coma o espacio), quita repetidos y marca si es institucional.
+const correosDe = (h) => {
+  const vistos = new Set();
+  return [h.emailPersonal, h.correoInstitucional]
+    .flatMap((c) => String(c ?? "").split(/[,;\s]+/))
+    .map((c) => c.trim())
+    .filter((c) => {
+      const k = c.toLowerCase();
+      if (!c || vistos.has(k)) return false;
+      vistos.add(k);
+      return true;
+    })
+    .map((correo) => ({
+      correo,
+      institucional: /@finanzasoaxaca\.gob\.mx$/i.test(correo),
+    }));
+};
+
 const FORM_VACIO = {
   rfc: "",
   nombre: "",
@@ -415,7 +434,7 @@ export const HonorariosPage = () => {
             </Typography>
           ) : (
             <TableContainer sx={{ overflowX: "auto" }}>
-              <Table size="small" sx={{ minWidth: 1100 }}>
+              <Table size="small" sx={{ minWidth: 1180 }}>
                 <TableHead>
                   <TableRow sx={{ "& th": { whiteSpace: "nowrap" } }}>
                     <TableCell>Nombre</TableCell>
@@ -450,12 +469,31 @@ export const HonorariosPage = () => {
                           </Typography>
                         )}
                       </TableCell>
-                      <TableCell sx={{ minWidth: 220, wordBreak: "break-word" }}>
-                        {[h.emailPersonal, h.correoInstitucional].filter(Boolean).length
-                          ? [h.emailPersonal, h.correoInstitucional]
-                              .filter(Boolean)
-                              .map((c) => <Box key={c}>{c}</Box>)
-                          : "—"}
+                      <TableCell sx={{ minWidth: 300 }}>
+                        {correosDe(h).length ? (
+                          <Stack spacing={0.75}>
+                            {correosDe(h).map(({ correo, institucional }) => (
+                              <Box key={correo} sx={{ lineHeight: 1.25 }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{ overflowWrap: "anywhere" }}
+                                  title={correo}
+                                >
+                                  {correo}
+                                </Typography>
+                                <Typography
+                                  variant="caption"
+                                  color="text.secondary"
+                                  sx={{ textTransform: "uppercase", letterSpacing: 0.4 }}
+                                >
+                                  {institucional ? "Institucional" : "Personal"}
+                                </Typography>
+                              </Box>
+                            ))}
+                          </Stack>
+                        ) : (
+                          "—"
+                        )}
                       </TableCell>
                       <TableCell sx={{ minWidth: 160 }}>{h.area}</TableCell>
                       <TableCell sx={{ minWidth: 160, maxWidth: 260, whiteSpace: "pre-wrap" }}>
