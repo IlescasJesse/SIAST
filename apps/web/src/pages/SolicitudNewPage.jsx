@@ -529,6 +529,47 @@ export const SolicitudNewPage = () => {
     if (areaId) setFocusAreaId(areaId);
   };
 
+  // Ubicación: precargada con el área del solicitante; editable por si el problema está en otra área
+  const campoUbicacion = loadingAreas ? (
+    <Skeleton variant="rectangular" height={56} sx={{ borderRadius: 1 }} />
+  ) : (
+    // Precargada con el área del empleado; se puede cambiar escribiendo
+    <Autocomplete
+      options={areasOrdenadas}
+      filterOptions={filtrarAreasAgrupadas}
+      value={areas.find((a) => a.id === form.ubicacionAreaId) ?? null}
+      onChange={(_, a) => onAreaChange(a?.id ?? "")}
+      groupBy={(a) => LABEL_PISO[a.piso] ?? a.piso ?? ""}
+      getOptionLabel={(a) => `${a.label} — ${LABEL_PISO[a.piso] ?? a.piso}`}
+      isOptionEqualToValue={(o, v) => o.id === v.id}
+      noOptionsText="Sin áreas con ese nombre"
+      renderOption={(props, a) => {
+        const { key, ...rest } = props;
+        return (
+          <li key={key} {...rest}>
+            {a.label}
+            {a.id === user?.areaId && (
+              <Chip label="Tu área" size="small" sx={{ ml: 1, height: 18 }} />
+            )}
+          </li>
+        );
+      }}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label="Ubicación"
+          required
+          placeholder="Escribe para buscar el área…"
+          helperText={
+            user?.areaId && form.ubicacionAreaId === user.areaId
+              ? "Es tu área asignada. Cámbiala si el problema está en otro lugar."
+              : undefined
+          }
+        />
+      )}
+    />
+  );
+
   return (
     <Box>
       <Typography variant="h5" fontWeight={700} gutterBottom>
@@ -556,9 +597,7 @@ export const SolicitudNewPage = () => {
                     Adscripción: {user.adscripcion ?? user.departamento}
                   </Typography>
                 )}
-                <Typography variant="body2" color="text.secondary">
-                  Ubicación: {userAreaLabel} · {LABEL_PISO[user.piso] ?? user.piso}
-                </Typography>
+                <Box sx={{ mt: 1.5 }}>{campoUbicacion}</Box>
                 {user.ticketsActivos >= MAX_TICKETS_ACTIVOS_EMPLEADO && (
                   <Alert severity="warning" sx={{ mt: 1 }}>
                     Tienes {MAX_TICKETS_ACTIVOS_EMPLEADO} solicitudes activas. Solo puedes crear una
@@ -569,11 +608,13 @@ export const SolicitudNewPage = () => {
             </Card>
           )}
 
-          <Card component="form" onSubmit={handleSubmit} onPaste={adjuntos.onPaste}>
-            <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              {error && <Alert severity="error">{error}</Alert>}
-
-              {user?.rol !== "EMPLEADO" && (
+          {/* Mesa de Ayuda / Admin: datos del solicitante para quien se crea la solicitud */}
+          {user?.rol !== "EMPLEADO" && (
+            <Card sx={{ mb: 2 }}>
+              <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <Typography variant="caption" color="text.secondary" display="block">
+                  SOLICITANTE
+                </Typography>
                 <TextField
                   label="RFC del solicitante"
                   value={form.rfcSolicitante}
@@ -583,7 +624,14 @@ export const SolicitudNewPage = () => {
                   inputProps={{ maxLength: 13 }}
                   helperText="RFC del empleado para quien se crea la solicitud"
                 />
-              )}
+                {campoUbicacion}
+              </CardContent>
+            </Card>
+          )}
+
+          <Card component="form" onSubmit={handleSubmit} onPaste={adjuntos.onPaste}>
+            <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              {error && <Alert severity="error">{error}</Alert>}
 
               <TextField
                 label="Extensión telefónica"
@@ -1139,46 +1187,6 @@ export const SolicitudNewPage = () => {
                   </Box>
                   <Divider sx={{ mt: 1.5 }} />
                 </Box>
-              )}
-
-              {loadingAreas ? (
-                <Skeleton variant="rectangular" height={56} sx={{ borderRadius: 1 }} />
-              ) : (
-                // Precargada con el área del empleado; se puede cambiar escribiendo
-                <Autocomplete
-                  options={areasOrdenadas}
-                  filterOptions={filtrarAreasAgrupadas}
-                  value={areas.find((a) => a.id === form.ubicacionAreaId) ?? null}
-                  onChange={(_, a) => onAreaChange(a?.id ?? "")}
-                  groupBy={(a) => LABEL_PISO[a.piso] ?? a.piso ?? ""}
-                  getOptionLabel={(a) => `${a.label} — ${LABEL_PISO[a.piso] ?? a.piso}`}
-                  isOptionEqualToValue={(o, v) => o.id === v.id}
-                  noOptionsText="Sin áreas con ese nombre"
-                  renderOption={(props, a) => {
-                    const { key, ...rest } = props;
-                    return (
-                      <li key={key} {...rest}>
-                        {a.label}
-                        {a.id === user?.areaId && (
-                          <Chip label="Tu área" size="small" sx={{ ml: 1, height: 18 }} />
-                        )}
-                      </li>
-                    );
-                  }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Ubicación"
-                      required
-                      placeholder="Escribe para buscar el área…"
-                      helperText={
-                        user?.areaId && form.ubicacionAreaId === user.areaId
-                          ? "Es tu área asignada. Cámbiala si el problema está en otro lugar."
-                          : undefined
-                      }
-                    />
-                  )}
-                />
               )}
 
               {/* Horario de disponibilidad en el área — opcional, pero se pide */}

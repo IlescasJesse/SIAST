@@ -560,30 +560,21 @@ export const ASISTENTE_EQUIPOS: NodoAsistente = {
   pregunta: "¿Con qué necesitas ayuda?",
   opciones: [
     {
-      label: "Impresora, Escáner o Multifuncional",
-      siguiente: {
-        pregunta: "¿Qué tipo de equipo es?",
-        opciones: [
-          {
-            label: "Impresora (solo imprime)",
-            siguiente: preguntaDispositivo("la impresora", ["Dejó de imprimir"]),
-          },
-          {
-            label: "Escáner (solo escanea)",
-            siguiente: preguntaDispositivo("el escáner", ["Dejó de escanear"]),
-          },
-          {
-            label: "Multifuncional (imprime, escanea y copia)",
-            siguiente: preguntaDispositivo("el multifuncional", [
-              "Dejó de imprimir",
-              "Dejó de escanear",
-              "Dejó de sacar copias",
-              "Falla en todo (no enciende, atasco, tóner)",
-            ]),
-          },
-          { label: "No sé", subTipo: "REVISION_IMPRESORA" },
-        ],
-      },
+      label: "Impresora (solo imprime)",
+      siguiente: preguntaDispositivo("la impresora", ["Dejó de imprimir"]),
+    },
+    {
+      label: "Escáner (solo escanea)",
+      siguiente: preguntaDispositivo("el escáner", ["Dejó de escanear"]),
+    },
+    {
+      label: "Multifuncional (imprime, escanea y copia)",
+      siguiente: preguntaDispositivo("el multifuncional", [
+        "Dejó de imprimir",
+        "Dejó de escanear",
+        "Dejó de sacar copias",
+        "Falla en todo (no enciende, atasco, tóner)",
+      ]),
     },
     {
       label: "Computadora",
