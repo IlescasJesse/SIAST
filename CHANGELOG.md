@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.23.1 — 2026-12-15 · ARREGLO
+
+- Mostrar cada correo en su renglón con etiqueta Institucional o Personal, sin repetidos, y ensanchar la columna de correo (Honorarios) — Jesse Ilescas (`59ecc31`)
+
 ## v1.23.0 — 2026-12-15 · MENOR
 
 - Actualizar la prueba de preguntas guía de Equipos a las nuevas opciones de Impresora (tests) — Jesse Ilescas (`3433ca6`)
