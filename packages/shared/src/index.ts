@@ -497,11 +497,20 @@ export const LABEL_ROL: Record<string, string> = {
 export const SUB_TIPO_EQUIPOS = [
   {
     value: "CONFIGURAR_IMPRESORA",
-    label: "Impresora: configurarla en mi equipo (ya imprime en otros equipos)",
+    label: "Impresora, Escáner o Multifuncional: configurarlo en mi equipo (ya funciona en otros)",
   },
-  { value: "IMPRESORA_NUEVA_EN_RED", label: "Impresora nueva de fábrica: instalación en red" },
-  { value: "FALLA_IMPRESORA", label: "Impresora: falla (ya imprimía y dejó de funcionar)" },
-  { value: "REVISION_IMPRESORA", label: "Impresora: revisión (no sé qué necesita)" },
+  {
+    value: "IMPRESORA_NUEVA_EN_RED",
+    label: "Impresora, Escáner o Multifuncional nuevo de fábrica: instalación en red",
+  },
+  {
+    value: "FALLA_IMPRESORA",
+    label: "Impresora, Escáner o Multifuncional: falla (ya funcionaba y dejó de hacerlo)",
+  },
+  {
+    value: "REVISION_IMPRESORA",
+    label: "Impresora, Escáner o Multifuncional: revisión (no sé qué necesita)",
+  },
   {
     value: "EQUIPO_NUEVO_CON_RED",
     label: "Computadora nueva: configuración inicial con red de la Secretaría",
@@ -530,17 +539,48 @@ export type NodoAsistente = {
   opciones: { label: string; subTipo?: string; siguiente?: NodoAsistente }[];
 };
 
+/** Segunda pregunta de Impresora / Escáner / Multifuncional: solo ofrece las fallas que el equipo puede tener. */
+const preguntaDispositivo = (equipo: string, fallas: string[]): NodoAsistente => ({
+  pregunta: `¿Qué necesitas con ${equipo}?`,
+  opciones: [
+    {
+      label: "Configurarlo en mi computadora (ya funciona en otros equipos de la oficina)",
+      subTipo: "CONFIGURAR_IMPRESORA",
+    },
+    { label: "Es nuevo de fábrica (recién llegó)", subTipo: "IMPRESORA_NUEVA_EN_RED" },
+    ...fallas.map((label) => ({ label, subTipo: "FALLA_IMPRESORA" })),
+    ...(fallas.length === 1
+      ? [{ label: "Otra falla (atasco, tóner, no enciende)", subTipo: "FALLA_IMPRESORA" }]
+      : []),
+    { label: "No sé", subTipo: "REVISION_IMPRESORA" },
+  ],
+});
+
 export const ASISTENTE_EQUIPOS: NodoAsistente = {
   pregunta: "¿Con qué necesitas ayuda?",
   opciones: [
     {
-      label: "Impresora o escáner",
+      label: "Impresora, Escáner o Multifuncional",
       siguiente: {
-        pregunta: "¿La impresora ya imprime en otros equipos de tu oficina?",
+        pregunta: "¿Qué tipo de equipo es?",
         opciones: [
-          { label: "Sí, solo falta configurarla en mi equipo", subTipo: "CONFIGURAR_IMPRESORA" },
-          { label: "No, es nueva de fábrica (recién llegó)", subTipo: "IMPRESORA_NUEVA_EN_RED" },
-          { label: "Ya imprimía y dejó de funcionar", subTipo: "FALLA_IMPRESORA" },
+          {
+            label: "Impresora (solo imprime)",
+            siguiente: preguntaDispositivo("la impresora", ["Dejó de imprimir"]),
+          },
+          {
+            label: "Escáner (solo escanea)",
+            siguiente: preguntaDispositivo("el escáner", ["Dejó de escanear"]),
+          },
+          {
+            label: "Multifuncional (imprime, escanea y copia)",
+            siguiente: preguntaDispositivo("el multifuncional", [
+              "Dejó de imprimir",
+              "Dejó de escanear",
+              "Dejó de sacar copias",
+              "Falla en todo (no enciende, atasco, tóner)",
+            ]),
+          },
           { label: "No sé", subTipo: "REVISION_IMPRESORA" },
         ],
       },
