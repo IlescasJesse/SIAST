@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.21.1 — 2026-12-15 · ARREGLO
+
+- Poner Impresora, Escáner y Multifuncional en la primera pregunta guía y mover la Ubicación a la tarjeta del solicitante (Nueva solicitud) — Jesse Ilescas (`c0b1675`)
+
 ## v1.21.0 — 2026-12-15 · MENOR
 
 - Distinguir Impresora, Escáner o Multifuncional en las preguntas guía de Equipos y ofrecer solo las fallas que tiene cada equipo (Nueva solicitud) — Jesse Ilescas (`c68e909`)
