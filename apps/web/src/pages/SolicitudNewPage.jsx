@@ -59,6 +59,17 @@ import {
 } from "../api/solicitudes.js";
 import { getPerfil } from "../api/usuarios.js";
 import { useAdjuntos, AdjuntosSelector } from "../components/common/Adjuntos.jsx";
+import { ThemeProvider, createTheme } from "@mui/material/styles";
+
+// Campos compactos en el formulario: la idea es ver todo sin tener que hacer scroll
+const temaCompacto = (tema) =>
+  createTheme(tema, {
+    components: {
+      MuiTextField: { defaultProps: { size: "small" } },
+      MuiFormControl: { defaultProps: { size: "small" } },
+      MuiAutocomplete: { defaultProps: { size: "small" } },
+    },
+  });
 import { avisar } from "../store/dialogs.js";
 import { getAreas } from "../api/catalogos.js";
 import { useAuthStore } from "../store/auth.js";
@@ -570,6 +581,54 @@ export const SolicitudNewPage = () => {
     />
   );
 
+  const campoExtension = (
+    <TextField
+      label="Extensión"
+      value={extension}
+      onChange={(e) => setExtension(e.target.value.replace(/\D/g, "").slice(0, 10))}
+      fullWidth
+      required
+      inputProps={{ inputMode: "numeric", maxLength: 10 }}
+      helperText={
+        extensionRegistrada
+          ? "Registrada en el perfil"
+          : extensionRegistrada === null
+            ? "Sin registro: se guardará"
+            : undefined
+      }
+    />
+  );
+
+  // Horario en que se encuentra al solicitante en su área (opcional, pero se pide)
+  const campoHorario = (
+    <Box>
+      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+        {user?.rol === "EMPLEADO"
+          ? "¿En qué horario te encontramos en tu área?"
+          : "¿En qué horario se encuentra en su área?"}{" "}
+        (opcional, así el técnico no pierde la visita)
+      </Typography>
+      <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="es">
+        <Box sx={{ display: "flex", gap: 1.5 }}>
+          <TimePicker
+            label="Desde"
+            value={dispDesde ? dayjs(`2000-01-01T${dispDesde}`) : null}
+            onChange={(v) => setDispDesde(v?.isValid() ? v.format("HH:mm") : "")}
+            ampm={false}
+            slotProps={{ textField: { size: "small", sx: { flex: 1 } } }}
+          />
+          <TimePicker
+            label="Hasta"
+            value={dispHasta ? dayjs(`2000-01-01T${dispHasta}`) : null}
+            onChange={(v) => setDispHasta(v?.isValid() ? v.format("HH:mm") : "")}
+            ampm={false}
+            slotProps={{ textField: { size: "small", sx: { flex: 1 } } }}
+          />
+        </Box>
+      </LocalizationProvider>
+    </Box>
+  );
+
   return (
     <Box>
       <Typography variant="h5" fontWeight={700} gutterBottom>
@@ -579,663 +638,629 @@ export const SolicitudNewPage = () => {
       <Grid container spacing={2} sx={{ height: "calc(100vh - 140px)" }}>
         {/* Formulario */}
         <Grid item xs={12} md={6} sx={{ overflowY: "auto", height: "100%" }}>
-          {/* Info del empleado */}
-          {user?.rol === "EMPLEADO" && (
+          <ThemeProvider theme={temaCompacto}>
+            {/* Información del solicitante: quién, dónde, extensión y horario */}
             <Card sx={{ mb: 2 }}>
-              <CardContent sx={{ py: "12px !important" }}>
-                <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
-                  SOLICITANTE
-                </Typography>
-                <Typography fontWeight={600}>{user.nombreCompleto}</Typography>
-                {user.puesto && (
-                  <Typography variant="body2" color="text.secondary">
-                    Puesto: {user.puesto}
-                  </Typography>
-                )}
-                {(user.adscripcion || user.departamento) && (
-                  <Typography variant="body2" color="text.secondary">
-                    Adscripción: {user.adscripcion ?? user.departamento}
-                  </Typography>
-                )}
-                <Box sx={{ mt: 1.5 }}>{campoUbicacion}</Box>
-                {user.ticketsActivos >= MAX_TICKETS_ACTIVOS_EMPLEADO && (
-                  <Alert severity="warning" sx={{ mt: 1 }}>
-                    Tienes {MAX_TICKETS_ACTIVOS_EMPLEADO} solicitudes activas. Solo puedes crear una
-                    nueva cuando alguna sea resuelta.
-                  </Alert>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Mesa de Ayuda / Admin: datos del solicitante para quien se crea la solicitud */}
-          {user?.rol !== "EMPLEADO" && (
-            <Card sx={{ mb: 2 }}>
-              <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <CardContent sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
                 <Typography variant="caption" color="text.secondary" display="block">
-                  SOLICITANTE
+                  INFORMACIÓN DEL SOLICITANTE
                 </Typography>
-                <TextField
-                  label="RFC del solicitante"
-                  value={form.rfcSolicitante}
-                  onChange={(e) => set("rfcSolicitante", e.target.value.toUpperCase())}
-                  fullWidth
-                  required
-                  inputProps={{ maxLength: 13 }}
-                  helperText="RFC del empleado para quien se crea la solicitud"
-                />
-                {campoUbicacion}
+                {user?.rol === "EMPLEADO" ? (
+                  <>
+                    <Box>
+                      <Typography fontWeight={600}>{user.nombreCompleto}</Typography>
+                      {(user.puesto || user.adscripcion || user.departamento) && (
+                        <Typography variant="body2" color="text.secondary">
+                          {[user.puesto, user.adscripcion ?? user.departamento]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </Typography>
+                      )}
+                    </Box>
+                    <Grid container spacing={1.5}>
+                      <Grid item xs={12} sm={8}>
+                        {campoUbicacion}
+                      </Grid>
+                      <Grid item xs={12} sm={4}>
+                        {campoExtension}
+                      </Grid>
+                    </Grid>
+                  </>
+                ) : (
+                  <>
+                    <Grid container spacing={1.5}>
+                      <Grid item xs={12} sm={8}>
+                        <TextField
+                          label="RFC del solicitante"
+                          value={form.rfcSolicitante}
+                          onChange={(e) => set("rfcSolicitante", e.target.value.toUpperCase())}
+                          fullWidth
+                          required
+                          inputProps={{ maxLength: 13 }}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={4}>
+                        {campoExtension}
+                      </Grid>
+                    </Grid>
+                    {campoUbicacion}
+                  </>
+                )}
+                {campoHorario}
+                {user?.rol === "EMPLEADO" &&
+                  user.ticketsActivos >= MAX_TICKETS_ACTIVOS_EMPLEADO && (
+                    <Alert severity="warning">
+                      Tienes {MAX_TICKETS_ACTIVOS_EMPLEADO} solicitudes activas. Solo puedes crear
+                      una nueva cuando alguna sea resuelta.
+                    </Alert>
+                  )}
               </CardContent>
             </Card>
-          )}
 
-          <Card component="form" onSubmit={handleSubmit} onPaste={adjuntos.onPaste}>
-            <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              {error && <Alert severity="error">{error}</Alert>}
+            <Card component="form" onSubmit={handleSubmit} onPaste={adjuntos.onPaste}>
+              <CardContent sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+                {error && <Alert severity="error">{error}</Alert>}
 
-              <TextField
-                label="Extensión telefónica"
-                value={extension}
-                onChange={(e) => setExtension(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                fullWidth
-                required
-                inputProps={{ inputMode: "numeric", maxLength: 10 }}
-                helperText={
-                  extensionRegistrada
-                    ? "Extensión registrada en el perfil. Corrígela si ya no es la correcta."
-                    : extensionRegistrada === null
-                      ? "No hay extensión registrada: es obligatoria y se guardará en el perfil."
-                      : "Extensión donde se puede localizar al solicitante"
-                }
-              />
-
-              <Autocomplete
-                options={OPCIONES_SUBCATEGORIA}
-                groupBy={(o) => o.labelCategoria}
-                getOptionLabel={(o) => o.label}
-                filterOptions={filtrarOpciones}
-                isOptionEqualToValue={(a, b) => a.subcategoria === b.subcategoria}
-                value={
-                  form.subcategoria
-                    ? (OPCIONES_SUBCATEGORIA.find((o) => o.subcategoria === form.subcategoria) ??
-                      null)
-                    : null
-                }
-                onChange={(_, val) => {
-                  if (val) {
-                    set("categoria", val.categoria);
-                    handleSubcategoriaChange(val.subcategoria);
-                  } else {
-                    set("categoria", "");
-                    handleSubcategoriaChange("");
+                <Autocomplete
+                  options={OPCIONES_SUBCATEGORIA}
+                  groupBy={(o) => o.labelCategoria}
+                  getOptionLabel={(o) => o.label}
+                  filterOptions={filtrarOpciones}
+                  isOptionEqualToValue={(a, b) => a.subcategoria === b.subcategoria}
+                  value={
+                    form.subcategoria
+                      ? (OPCIONES_SUBCATEGORIA.find((o) => o.subcategoria === form.subcategoria) ??
+                        null)
+                      : null
                   }
-                }}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    required
-                    label="¿Qué necesitas?"
-                    placeholder='Escribe una palabra clave, ej: "correo", "impresora", "sala"'
-                    InputProps={{
-                      ...params.InputProps,
-                      startAdornment: (
-                        <SearchIcon sx={{ color: "text.disabled", mr: 1, fontSize: 20 }} />
-                      ),
-                    }}
-                  />
-                )}
-                renderOption={(props, o) => (
-                  <Box
-                    component="li"
-                    {...props}
-                    sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, py: 1 }}
-                  >
-                    <Box sx={{ color: "primary.main", mt: 0.3 }}>
-                      {SUBCATEGORIA_ICON[o.subcategoria]}
-                    </Box>
-                    <Box>
-                      <Typography variant="body2" fontWeight={600}>
-                        {o.label}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.3 }}>
-                        {o.descripcion}
-                      </Typography>
-                    </Box>
-                  </Box>
-                )}
-                renderGroup={(params) => {
-                  const style = CATEGORIA_STYLE[params.group] ?? {
-                    border: "#9e9e9e",
-                    bg: "#f5f5f5",
-                  };
-                  return (
-                    <Box key={params.key}>
-                      <Box
-                        sx={{
-                          px: 2,
-                          py: 0.75,
-                          bgcolor: style.bg,
-                          borderLeft: `4px solid ${style.border}`,
-                          borderBottom: "1px solid rgba(0,0,0,0.06)",
-                        }}
-                      >
+                  onChange={(_, val) => {
+                    if (val) {
+                      set("categoria", val.categoria);
+                      handleSubcategoriaChange(val.subcategoria);
+                    } else {
+                      set("categoria", "");
+                      handleSubcategoriaChange("");
+                    }
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      required
+                      label="¿Qué necesitas?"
+                      placeholder='Escribe una palabra clave, ej: "correo", "impresora", "sala"'
+                      InputProps={{
+                        ...params.InputProps,
+                        startAdornment: (
+                          <SearchIcon sx={{ color: "text.disabled", mr: 1, fontSize: 20 }} />
+                        ),
+                      }}
+                    />
+                  )}
+                  renderOption={(props, o) => (
+                    <Box
+                      component="li"
+                      {...props}
+                      sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, py: 1 }}
+                    >
+                      <Box sx={{ color: "primary.main", mt: 0.3 }}>
+                        {SUBCATEGORIA_ICON[o.subcategoria]}
+                      </Box>
+                      <Box>
+                        <Typography variant="body2" fontWeight={600}>
+                          {o.label}
+                        </Typography>
                         <Typography
                           variant="caption"
-                          fontWeight={700}
-                          sx={{
-                            color: style.border,
-                            textTransform: "uppercase",
-                            letterSpacing: 0.9,
-                          }}
+                          color="text.secondary"
+                          sx={{ lineHeight: 1.3 }}
                         >
-                          {params.group}
+                          {o.descripcion}
                         </Typography>
                       </Box>
-                      {params.children}
                     </Box>
-                  );
-                }}
-                PaperComponent={(props) => <Paper elevation={4} {...props} />}
-                noOptionsText="Sin resultados. Intenta con otras palabras."
-                fullWidth
-              />
-
-              {form.subcategoria && DESCRIPCION_SUBCATEGORIA[form.subcategoria] && (
-                <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", px: 1 }}>
-                  <InfoOutlinedIcon
-                    sx={{ fontSize: 16, color: "info.main", mt: 0.3, flexShrink: 0 }}
-                  />
-                  <Typography variant="caption" color="text.secondary">
-                    {DESCRIPCION_SUBCATEGORIA[form.subcategoria]}
-                  </Typography>
-                </Box>
-              )}
-
-              {form.subcategoria === "EQUIPOS_DISPOSITIVOS" && (
-                <>
-                  {nodosAsistente.map((nodo, nivel) => (
-                    <FormControl key={nodo.pregunta} fullWidth required>
-                      <InputLabel>{nodo.pregunta}</InputLabel>
-                      <Select
-                        value={form.asistente[nivel] ?? ""}
-                        label={nodo.pregunta}
-                        onChange={(e) => elegirAsistente(nivel, e.target.value)}
-                      >
-                        {nodo.opciones.map((o, i) => (
-                          <MenuItem key={o.label} value={i}>
-                            {o.label}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  ))}
-                  {form.subTipo && (
-                    <Typography variant="caption" color="text.secondary">
-                      Tipo de solicitud:{" "}
-                      <strong>
-                        {SUB_TIPO_EQUIPOS.find((t) => t.value === form.subTipo)?.label}
-                      </strong>
-                    </Typography>
                   )}
-                </>
-              )}
+                  renderGroup={(params) => {
+                    const style = CATEGORIA_STYLE[params.group] ?? {
+                      border: "#9e9e9e",
+                      bg: "#f5f5f5",
+                    };
+                    return (
+                      <Box key={params.key}>
+                        <Box
+                          sx={{
+                            px: 2,
+                            py: 0.75,
+                            bgcolor: style.bg,
+                            borderLeft: `4px solid ${style.border}`,
+                            borderBottom: "1px solid rgba(0,0,0,0.06)",
+                          }}
+                        >
+                          <Typography
+                            variant="caption"
+                            fontWeight={700}
+                            sx={{
+                              color: style.border,
+                              textTransform: "uppercase",
+                              letterSpacing: 0.9,
+                            }}
+                          >
+                            {params.group}
+                          </Typography>
+                        </Box>
+                        {params.children}
+                      </Box>
+                    );
+                  }}
+                  PaperComponent={(props) => <Paper elevation={4} {...props} />}
+                  noOptionsText="Sin resultados. Intenta con otras palabras."
+                  fullWidth
+                />
 
-              {form.subcategoria === "TELEFONIA_CONMUTADOR" && (
-                <FormControl fullWidth required>
-                  <InputLabel>Tipo de solicitud</InputLabel>
-                  <Select
-                    value={form.subTipo}
-                    label="Tipo de solicitud"
-                    onChange={(e) => set("subTipo", e.target.value)}
-                  >
-                    {SUB_TIPO_TELEFONIA.map((s) => (
-                      <MenuItem key={s.value} value={s.value}>
-                        {s.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
+                {form.subcategoria && DESCRIPCION_SUBCATEGORIA[form.subcategoria] && (
+                  <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", px: 1 }}>
+                    <InfoOutlinedIcon
+                      sx={{ fontSize: 16, color: "info.main", mt: 0.3, flexShrink: 0 }}
+                    />
+                    <Typography variant="caption" color="text.secondary">
+                      {DESCRIPCION_SUBCATEGORIA[form.subcategoria]}
+                    </Typography>
+                  </Box>
+                )}
 
-              {form.subcategoria === "SISTEMAS_INSTITUCIONALES" && (
-                <FormControl fullWidth required>
-                  <InputLabel>Sistema institucional</InputLabel>
-                  <Select
-                    value={form.subTipo}
-                    label="Sistema institucional"
-                    onChange={(e) => set("subTipo", e.target.value)}
-                  >
-                    {SUB_TIPO_SISTEMAS.map((s) => (
-                      <MenuItem key={s.value} value={s.value}>
-                        {s.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
+                {form.subcategoria === "EQUIPOS_DISPOSITIVOS" && (
+                  <>
+                    <Grid container spacing={1.5}>
+                      {nodosAsistente.map((nodo, nivel) => (
+                        <Grid item xs={12} sm={6} key={nodo.pregunta}>
+                          <FormControl fullWidth required>
+                            <InputLabel>{nodo.pregunta}</InputLabel>
+                            <Select
+                              value={form.asistente[nivel] ?? ""}
+                              label={nodo.pregunta}
+                              onChange={(e) => elegirAsistente(nivel, e.target.value)}
+                            >
+                              {nodo.opciones.map((o, i) => (
+                                <MenuItem key={o.label} value={i}>
+                                  {o.label}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                        </Grid>
+                      ))}
+                    </Grid>
+                    {form.subTipo && (
+                      <Typography variant="caption" color="text.secondary">
+                        Tipo de solicitud:{" "}
+                        <strong>
+                          {SUB_TIPO_EQUIPOS.find((t) => t.value === form.subTipo)?.label}
+                        </strong>
+                      </Typography>
+                    )}
+                  </>
+                )}
 
-              {form.subcategoria === "RED_INTERNET" && (
-                <FormControl fullWidth>
-                  <InputLabel shrink>Tipo de problema</InputLabel>
-                  <Select
-                    value={form.subTipo}
-                    label="Tipo de problema"
-                    notched
-                    displayEmpty
-                    onChange={(e) => set("subTipo", e.target.value)}
-                  >
-                    <MenuItem value="">General / Otro</MenuItem>
-                    {SUB_TIPO_RED.map((s) => (
-                      <MenuItem key={s.value} value={s.value}>
-                        {s.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {form.subcategoria === "CUENTAS_DOMINIO" && (
-                <FormControl fullWidth>
-                  <InputLabel shrink>Tipo de solicitud</InputLabel>
-                  <Select
-                    value={form.subTipo}
-                    label="Tipo de solicitud"
-                    notched
-                    displayEmpty
-                    onChange={(e) => set("subTipo", e.target.value)}
-                  >
-                    <MenuItem value="">General / Otro</MenuItem>
-                    {SUB_TIPO_CUENTAS.map((s) => (
-                      <MenuItem key={s.value} value={s.value}>
-                        {s.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {form.subcategoria === "CORREO_OUTLOOK" && (
-                <FormControl fullWidth>
-                  <InputLabel shrink>Tipo de solicitud</InputLabel>
-                  <Select
-                    value={form.subTipo}
-                    label="Tipo de solicitud"
-                    notched
-                    displayEmpty
-                    onChange={(e) => set("subTipo", e.target.value)}
-                  >
-                    <MenuItem value="">General / Otro</MenuItem>
-                    {SUB_TIPO_CORREO.map((s) => (
-                      <MenuItem key={s.value} value={s.value}>
-                        {s.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {(PREGUNTAS_GUIA[form.subcategoria] ?? []).map((p) => (
-                <FormControl key={p.clave} fullWidth required>
-                  <InputLabel>{p.pregunta}</InputLabel>
-                  <Select
-                    value={form.respuestasGuia[p.clave] ?? ""}
-                    label={p.pregunta}
-                    onChange={(e) =>
-                      set("respuestasGuia", { ...form.respuestasGuia, [p.clave]: e.target.value })
-                    }
-                  >
-                    {p.opciones.map((o) => (
-                      <MenuItem key={o.value} value={o.value}>
-                        {o.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              ))}
-
-              {form.subcategoria === "PORTALES_WEB" && (
-                <FormControl fullWidth required>
-                  <InputLabel>Portal web</InputLabel>
-                  <Select
-                    value={form.subTipo}
-                    label="Portal web"
-                    onChange={(e) => set("subTipo", e.target.value)}
-                  >
-                    {SUB_TIPO_PORTALES.map((s) => (
-                      <MenuItem key={s.value} value={s.value}>
-                        {s.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              <TextField
-                label="Asunto"
-                value={form.asunto}
-                onChange={(e) => set("asunto", e.target.value)}
-                fullWidth
-                required
-                inputProps={{ maxLength: 100 }}
-                helperText={`${form.asunto.length}/100`}
-              />
-
-              <TextField
-                label="Descripción"
-                value={form.descripcion}
-                onChange={(e) => set("descripcion", e.target.value)}
-                fullWidth
-                required
-                multiline
-                rows={3}
-                inputProps={{ maxLength: 1000 }}
-                helperText={`${form.descripcion.length}/1000`}
-              />
-
-              <AdjuntosSelector adjuntos={adjuntos} disabled={loading} />
-
-              {/* ── Campos adicionales para SALA_JUNTAS ── */}
-              {form.subcategoria === "SALA_JUNTAS" && (
-                <Box>
-                  <Divider sx={{ mb: 1.5 }} />
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    fontWeight={600}
-                    display="block"
-                    gutterBottom
-                  >
-                    EQUIPAMIENTO ADICIONAL PARA LA SALA
-                  </Typography>
-                  <FormGroup row sx={{ gap: 0.5, flexWrap: "wrap" }}>
-                    {EQUIPO_SALA_JUNTAS.map((item) => (
-                      <FormControlLabel
-                        key={item.key}
-                        control={
-                          <Checkbox
-                            size="small"
-                            checked={!!salaJuntasEquipo[item.key]}
-                            onChange={(e) =>
-                              setSalaJuntasEquipo((prev) => ({
-                                ...prev,
-                                [item.key]: e.target.checked,
-                              }))
-                            }
-                          />
-                        }
-                        label={<Typography variant="body2">{item.label}</Typography>}
-                        sx={{ mr: 0 }}
-                      />
-                    ))}
-                  </FormGroup>
-                  <TextField
-                    label="Número de asistentes"
-                    type="number"
-                    value={salaJuntasAsistentes}
-                    onChange={(e) => setSalaJuntasAsistentes(e.target.value)}
-                    size="small"
-                    sx={{ mt: 1.5 }}
-                    inputProps={{ min: 1 }}
-                    placeholder="Ej: 15"
-                  />
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    fontWeight={600}
-                    display="block"
-                    sx={{ mt: 2, mb: 0.5 }}
-                  >
-                    FECHA Y HORA DE USO *
-                  </Typography>
-                  <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="es">
-                    <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
-                      <DatePicker
-                        label="Fecha de uso"
-                        value={fechaUso ? dayjs(fechaUso) : null}
-                        onChange={(v) => setFechaUso(v ? v.format("YYYY-MM-DD") : "")}
-                        minDate={dayjs()}
-                        slotProps={{
-                          textField: {
-                            size: "small",
-                            required: true,
-                            sx: { flex: 1, minWidth: 160 },
-                          },
-                        }}
-                      />
-                      <TimePicker
-                        label="Hora inicio"
-                        value={horaInicio ? dayjs(`2000-01-01T${horaInicio}`) : null}
-                        onChange={(v) => setHoraInicio(v ? v.format("HH:mm") : "")}
-                        ampm={false}
-                        slotProps={{
-                          textField: {
-                            size: "small",
-                            required: true,
-                            sx: { flex: 1, minWidth: 130 },
-                          },
-                        }}
-                      />
-                      <TimePicker
-                        label="Hora fin"
-                        value={horaFin ? dayjs(`2000-01-01T${horaFin}`) : null}
-                        onChange={(v) => setHoraFin(v ? v.format("HH:mm") : "")}
-                        ampm={false}
-                        slotProps={{
-                          textField: {
-                            size: "small",
-                            required: true,
-                            sx: { flex: 1, minWidth: 130 },
-                          },
-                        }}
-                      />
-                    </Box>
-                  </LocalizationProvider>
-                  <Divider sx={{ mt: 1.5 }} />
-                </Box>
-              )}
-
-              {/* ── Campos adicionales para PRESTAMO_EQUIPO ── */}
-              {form.subcategoria === "PRESTAMO_EQUIPO" && (
-                <Box>
-                  <Divider sx={{ mb: 1.5 }} />
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    fontWeight={600}
-                    display="block"
-                    gutterBottom
-                  >
-                    EQUIPO SOLICITADO
-                  </Typography>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>Tipo de equipo</InputLabel>
+                {form.subcategoria === "TELEFONIA_CONMUTADOR" && (
+                  <FormControl fullWidth required>
+                    <InputLabel>Tipo de solicitud</InputLabel>
                     <Select
-                      value={prestamoEquipo}
-                      label="Tipo de equipo"
-                      onChange={(e) => setPrestamoEquipo(e.target.value)}
+                      value={form.subTipo}
+                      label="Tipo de solicitud"
+                      onChange={(e) => set("subTipo", e.target.value)}
                     >
-                      {EQUIPO_PRESTAMO.map((opt) => (
-                        <MenuItem key={opt} value={opt}>
-                          {opt}
+                      {SUB_TIPO_TELEFONIA.map((s) => (
+                        <MenuItem key={s.value} value={s.value}>
+                          {s.label}
                         </MenuItem>
                       ))}
                     </Select>
                   </FormControl>
-                  <TextField
-                    label="Descripción adicional"
-                    value={prestamoDescripcion}
-                    onChange={(e) => setPrestamoDescripcion(e.target.value)}
-                    size="small"
-                    fullWidth
-                    multiline
-                    rows={2}
-                    sx={{ mt: 1.5 }}
-                    placeholder="Modelo, características especiales, uso previsto…"
-                  />
-                  <Divider sx={{ mt: 1.5 }} />
-                </Box>
-              )}
+                )}
 
-              {/* ── Campos adicionales para MOBILIARIO ── */}
-              {form.subcategoria === "MOBILIARIO" && (
-                <Box>
-                  <Divider sx={{ mb: 1.5 }} />
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    fontWeight={600}
-                    display="block"
-                    gutterBottom
-                  >
-                    FECHA Y HORA DE USO *
-                  </Typography>
-                  <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="es">
-                    <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
-                      <DatePicker
-                        label="Fecha de uso"
-                        value={fechaUso ? dayjs(fechaUso) : null}
-                        onChange={(v) => setFechaUso(v ? v.format("YYYY-MM-DD") : "")}
-                        minDate={dayjs()}
-                        slotProps={{
-                          textField: {
-                            size: "small",
-                            required: true,
-                            sx: { flex: 1, minWidth: 160 },
-                          },
-                        }}
-                      />
-                      <TimePicker
-                        label="Hora inicio"
-                        value={horaInicio ? dayjs(`2000-01-01T${horaInicio}`) : null}
-                        onChange={(v) => setHoraInicio(v ? v.format("HH:mm") : "")}
-                        ampm={false}
-                        slotProps={{
-                          textField: {
-                            size: "small",
-                            required: true,
-                            sx: { flex: 1, minWidth: 130 },
-                          },
-                        }}
-                      />
-                      <TimePicker
-                        label="Hora fin"
-                        value={horaFin ? dayjs(`2000-01-01T${horaFin}`) : null}
-                        onChange={(v) => setHoraFin(v ? v.format("HH:mm") : "")}
-                        ampm={false}
-                        slotProps={{
-                          textField: {
-                            size: "small",
-                            required: true,
-                            sx: { flex: 1, minWidth: 130 },
-                          },
-                        }}
-                      />
-                    </Box>
-                  </LocalizationProvider>
-                  <Divider sx={{ mt: 1.5 }} />
-                </Box>
-              )}
+                {form.subcategoria === "SISTEMAS_INSTITUCIONALES" && (
+                  <FormControl fullWidth required>
+                    <InputLabel>Sistema institucional</InputLabel>
+                    <Select
+                      value={form.subTipo}
+                      label="Sistema institucional"
+                      onChange={(e) => set("subTipo", e.target.value)}
+                    >
+                      {SUB_TIPO_SISTEMAS.map((s) => (
+                        <MenuItem key={s.value} value={s.value}>
+                          {s.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
 
-              {/* ── Campos adicionales para PAPELERIA ── */}
-              {form.subcategoria === "PAPELERIA" && (
-                <Box>
-                  <Divider sx={{ mb: 1.5 }} />
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    fontWeight={600}
-                    display="block"
-                    gutterBottom
-                  >
-                    ARTÍCULOS SOLICITADOS
-                  </Typography>
-                  <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                    {ARTICULOS_PAPELERIA.map((art) => (
-                      <Box key={art.key} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                {form.subcategoria === "RED_INTERNET" && (
+                  <FormControl fullWidth>
+                    <InputLabel shrink>Tipo de problema</InputLabel>
+                    <Select
+                      value={form.subTipo}
+                      label="Tipo de problema"
+                      notched
+                      displayEmpty
+                      onChange={(e) => set("subTipo", e.target.value)}
+                    >
+                      <MenuItem value="">General / Otro</MenuItem>
+                      {SUB_TIPO_RED.map((s) => (
+                        <MenuItem key={s.value} value={s.value}>
+                          {s.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
+
+                {form.subcategoria === "CUENTAS_DOMINIO" && (
+                  <FormControl fullWidth>
+                    <InputLabel shrink>Tipo de solicitud</InputLabel>
+                    <Select
+                      value={form.subTipo}
+                      label="Tipo de solicitud"
+                      notched
+                      displayEmpty
+                      onChange={(e) => set("subTipo", e.target.value)}
+                    >
+                      <MenuItem value="">General / Otro</MenuItem>
+                      {SUB_TIPO_CUENTAS.map((s) => (
+                        <MenuItem key={s.value} value={s.value}>
+                          {s.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
+
+                {form.subcategoria === "CORREO_OUTLOOK" && (
+                  <FormControl fullWidth>
+                    <InputLabel shrink>Tipo de solicitud</InputLabel>
+                    <Select
+                      value={form.subTipo}
+                      label="Tipo de solicitud"
+                      notched
+                      displayEmpty
+                      onChange={(e) => set("subTipo", e.target.value)}
+                    >
+                      <MenuItem value="">General / Otro</MenuItem>
+                      {SUB_TIPO_CORREO.map((s) => (
+                        <MenuItem key={s.value} value={s.value}>
+                          {s.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
+
+                {(PREGUNTAS_GUIA[form.subcategoria] ?? []).map((p) => (
+                  <FormControl key={p.clave} fullWidth required>
+                    <InputLabel>{p.pregunta}</InputLabel>
+                    <Select
+                      value={form.respuestasGuia[p.clave] ?? ""}
+                      label={p.pregunta}
+                      onChange={(e) =>
+                        set("respuestasGuia", { ...form.respuestasGuia, [p.clave]: e.target.value })
+                      }
+                    >
+                      {p.opciones.map((o) => (
+                        <MenuItem key={o.value} value={o.value}>
+                          {o.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                ))}
+
+                {form.subcategoria === "PORTALES_WEB" && (
+                  <FormControl fullWidth required>
+                    <InputLabel>Portal web</InputLabel>
+                    <Select
+                      value={form.subTipo}
+                      label="Portal web"
+                      onChange={(e) => set("subTipo", e.target.value)}
+                    >
+                      {SUB_TIPO_PORTALES.map((s) => (
+                        <MenuItem key={s.value} value={s.value}>
+                          {s.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
+
+                <TextField
+                  label="Asunto"
+                  value={form.asunto}
+                  onChange={(e) => set("asunto", e.target.value)}
+                  fullWidth
+                  required
+                  inputProps={{ maxLength: 100 }}
+                  helperText={`${form.asunto.length}/100`}
+                />
+
+                <TextField
+                  label="Descripción"
+                  value={form.descripcion}
+                  onChange={(e) => set("descripcion", e.target.value)}
+                  fullWidth
+                  required
+                  multiline
+                  rows={3}
+                  inputProps={{ maxLength: 1000 }}
+                  helperText={`${form.descripcion.length}/1000`}
+                />
+
+                <AdjuntosSelector adjuntos={adjuntos} disabled={loading} />
+
+                {/* ── Campos adicionales para SALA_JUNTAS ── */}
+                {form.subcategoria === "SALA_JUNTAS" && (
+                  <Box>
+                    <Divider sx={{ mb: 1.5 }} />
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      fontWeight={600}
+                      display="block"
+                      gutterBottom
+                    >
+                      EQUIPAMIENTO ADICIONAL PARA LA SALA
+                    </Typography>
+                    <FormGroup row sx={{ gap: 0.5, flexWrap: "wrap" }}>
+                      {EQUIPO_SALA_JUNTAS.map((item) => (
                         <FormControlLabel
+                          key={item.key}
                           control={
                             <Checkbox
                               size="small"
-                              checked={!!papeleriaItems[art.key]}
+                              checked={!!salaJuntasEquipo[item.key]}
                               onChange={(e) =>
-                                setPapeleriaItems((prev) => ({
+                                setSalaJuntasEquipo((prev) => ({
                                   ...prev,
-                                  [art.key]: e.target.checked,
+                                  [item.key]: e.target.checked,
                                 }))
                               }
                             />
                           }
-                          label={<Typography variant="body2">{art.label}</Typography>}
-                          sx={{ mr: 0, flex: 1 }}
+                          label={<Typography variant="body2">{item.label}</Typography>}
+                          sx={{ mr: 0 }}
                         />
-                        {papeleriaItems[art.key] && (
-                          <TextField
-                            placeholder="Cantidad / detalle"
-                            size="small"
-                            value={papeleriaCantidades[art.key] ?? ""}
-                            onChange={(e) =>
-                              setPapeleriaCantidades((prev) => ({
-                                ...prev,
-                                [art.key]: e.target.value,
-                              }))
-                            }
-                            sx={{ width: 160 }}
-                          />
-                        )}
+                      ))}
+                    </FormGroup>
+                    <TextField
+                      label="Número de asistentes"
+                      type="number"
+                      value={salaJuntasAsistentes}
+                      onChange={(e) => setSalaJuntasAsistentes(e.target.value)}
+                      size="small"
+                      sx={{ mt: 1.5 }}
+                      inputProps={{ min: 1 }}
+                      placeholder="Ej: 15"
+                    />
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      fontWeight={600}
+                      display="block"
+                      sx={{ mt: 2, mb: 0.5 }}
+                    >
+                      FECHA Y HORA DE USO *
+                    </Typography>
+                    <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="es">
+                      <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+                        <DatePicker
+                          label="Fecha de uso"
+                          value={fechaUso ? dayjs(fechaUso) : null}
+                          onChange={(v) => setFechaUso(v ? v.format("YYYY-MM-DD") : "")}
+                          minDate={dayjs()}
+                          slotProps={{
+                            textField: {
+                              size: "small",
+                              required: true,
+                              sx: { flex: 1, minWidth: 160 },
+                            },
+                          }}
+                        />
+                        <TimePicker
+                          label="Hora inicio"
+                          value={horaInicio ? dayjs(`2000-01-01T${horaInicio}`) : null}
+                          onChange={(v) => setHoraInicio(v ? v.format("HH:mm") : "")}
+                          ampm={false}
+                          slotProps={{
+                            textField: {
+                              size: "small",
+                              required: true,
+                              sx: { flex: 1, minWidth: 130 },
+                            },
+                          }}
+                        />
+                        <TimePicker
+                          label="Hora fin"
+                          value={horaFin ? dayjs(`2000-01-01T${horaFin}`) : null}
+                          onChange={(v) => setHoraFin(v ? v.format("HH:mm") : "")}
+                          ampm={false}
+                          slotProps={{
+                            textField: {
+                              size: "small",
+                              required: true,
+                              sx: { flex: 1, minWidth: 130 },
+                            },
+                          }}
+                        />
                       </Box>
-                    ))}
+                    </LocalizationProvider>
+                    <Divider sx={{ mt: 1.5 }} />
                   </Box>
-                  <Divider sx={{ mt: 1.5 }} />
-                </Box>
-              )}
-
-              {/* Horario de disponibilidad en el área — opcional, pero se pide */}
-              <Box>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
-                  {user?.rol === "EMPLEADO"
-                    ? "¿En qué horario te encontramos en tu área?"
-                    : "¿En qué horario se encuentra el solicitante en su área?"}{" "}
-                  <Typography component="span" variant="caption" color="text.secondary">
-                    (opcional)
-                  </Typography>
-                </Typography>
-                {!(dispDesde && dispHasta) && (
-                  <Alert severity="info" sx={{ mb: 1.5, py: 0.25 }}>
-                    Te pedimos marcarlo si puedes: así el técnico sabe cuándo ir y no pierde la
-                    visita.
-                  </Alert>
                 )}
-                <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="es">
-                  <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
-                    <TimePicker
-                      label="Desde"
-                      value={dispDesde ? dayjs(`2000-01-01T${dispDesde}`) : null}
-                      onChange={(v) => setDispDesde(v?.isValid() ? v.format("HH:mm") : "")}
-                      ampm={false}
-                      slotProps={{ textField: { size: "small", sx: { flex: 1, minWidth: 130 } } }}
-                    />
-                    <TimePicker
-                      label="Hasta"
-                      value={dispHasta ? dayjs(`2000-01-01T${dispHasta}`) : null}
-                      onChange={(v) => setDispHasta(v?.isValid() ? v.format("HH:mm") : "")}
-                      ampm={false}
-                      slotProps={{ textField: { size: "small", sx: { flex: 1, minWidth: 130 } } }}
-                    />
-                  </Box>
-                </LocalizationProvider>
-              </Box>
 
-              <Button
-                type="submit"
-                variant="contained"
-                size="large"
-                fullWidth
-                disabled={loading || !puedeCrear}
-              >
-                {loading ? <CircularProgress size={22} color="inherit" /> : "Crear Solicitud"}
-              </Button>
-            </CardContent>
-          </Card>
+                {/* ── Campos adicionales para PRESTAMO_EQUIPO ── */}
+                {form.subcategoria === "PRESTAMO_EQUIPO" && (
+                  <Box>
+                    <Divider sx={{ mb: 1.5 }} />
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      fontWeight={600}
+                      display="block"
+                      gutterBottom
+                    >
+                      EQUIPO SOLICITADO
+                    </Typography>
+                    <FormControl fullWidth size="small">
+                      <InputLabel>Tipo de equipo</InputLabel>
+                      <Select
+                        value={prestamoEquipo}
+                        label="Tipo de equipo"
+                        onChange={(e) => setPrestamoEquipo(e.target.value)}
+                      >
+                        {EQUIPO_PRESTAMO.map((opt) => (
+                          <MenuItem key={opt} value={opt}>
+                            {opt}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                    <TextField
+                      label="Descripción adicional"
+                      value={prestamoDescripcion}
+                      onChange={(e) => setPrestamoDescripcion(e.target.value)}
+                      size="small"
+                      fullWidth
+                      multiline
+                      rows={2}
+                      sx={{ mt: 1.5 }}
+                      placeholder="Modelo, características especiales, uso previsto…"
+                    />
+                    <Divider sx={{ mt: 1.5 }} />
+                  </Box>
+                )}
+
+                {/* ── Campos adicionales para MOBILIARIO ── */}
+                {form.subcategoria === "MOBILIARIO" && (
+                  <Box>
+                    <Divider sx={{ mb: 1.5 }} />
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      fontWeight={600}
+                      display="block"
+                      gutterBottom
+                    >
+                      FECHA Y HORA DE USO *
+                    </Typography>
+                    <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="es">
+                      <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+                        <DatePicker
+                          label="Fecha de uso"
+                          value={fechaUso ? dayjs(fechaUso) : null}
+                          onChange={(v) => setFechaUso(v ? v.format("YYYY-MM-DD") : "")}
+                          minDate={dayjs()}
+                          slotProps={{
+                            textField: {
+                              size: "small",
+                              required: true,
+                              sx: { flex: 1, minWidth: 160 },
+                            },
+                          }}
+                        />
+                        <TimePicker
+                          label="Hora inicio"
+                          value={horaInicio ? dayjs(`2000-01-01T${horaInicio}`) : null}
+                          onChange={(v) => setHoraInicio(v ? v.format("HH:mm") : "")}
+                          ampm={false}
+                          slotProps={{
+                            textField: {
+                              size: "small",
+                              required: true,
+                              sx: { flex: 1, minWidth: 130 },
+                            },
+                          }}
+                        />
+                        <TimePicker
+                          label="Hora fin"
+                          value={horaFin ? dayjs(`2000-01-01T${horaFin}`) : null}
+                          onChange={(v) => setHoraFin(v ? v.format("HH:mm") : "")}
+                          ampm={false}
+                          slotProps={{
+                            textField: {
+                              size: "small",
+                              required: true,
+                              sx: { flex: 1, minWidth: 130 },
+                            },
+                          }}
+                        />
+                      </Box>
+                    </LocalizationProvider>
+                    <Divider sx={{ mt: 1.5 }} />
+                  </Box>
+                )}
+
+                {/* ── Campos adicionales para PAPELERIA ── */}
+                {form.subcategoria === "PAPELERIA" && (
+                  <Box>
+                    <Divider sx={{ mb: 1.5 }} />
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      fontWeight={600}
+                      display="block"
+                      gutterBottom
+                    >
+                      ARTÍCULOS SOLICITADOS
+                    </Typography>
+                    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                      {ARTICULOS_PAPELERIA.map((art) => (
+                        <Box key={art.key} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                          <FormControlLabel
+                            control={
+                              <Checkbox
+                                size="small"
+                                checked={!!papeleriaItems[art.key]}
+                                onChange={(e) =>
+                                  setPapeleriaItems((prev) => ({
+                                    ...prev,
+                                    [art.key]: e.target.checked,
+                                  }))
+                                }
+                              />
+                            }
+                            label={<Typography variant="body2">{art.label}</Typography>}
+                            sx={{ mr: 0, flex: 1 }}
+                          />
+                          {papeleriaItems[art.key] && (
+                            <TextField
+                              placeholder="Cantidad / detalle"
+                              size="small"
+                              value={papeleriaCantidades[art.key] ?? ""}
+                              onChange={(e) =>
+                                setPapeleriaCantidades((prev) => ({
+                                  ...prev,
+                                  [art.key]: e.target.value,
+                                }))
+                              }
+                              sx={{ width: 160 }}
+                            />
+                          )}
+                        </Box>
+                      ))}
+                    </Box>
+                    <Divider sx={{ mt: 1.5 }} />
+                  </Box>
+                )}
+
+                <Button
+                  type="submit"
+                  variant="contained"
+                  size="large"
+                  fullWidth
+                  disabled={loading || !puedeCrear}
+                >
+                  {loading ? <CircularProgress size={22} color="inherit" /> : "Crear Solicitud"}
+                </Button>
+              </CardContent>
+            </Card>
+          </ThemeProvider>
         </Grid>
 
         {/* Mapa 3D */}
