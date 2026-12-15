@@ -9,6 +9,7 @@ import {
   Typography,
   List,
   ListItem,
+  ListSubheader,
   Chip,
   Button,
   Divider,
@@ -29,8 +30,33 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import { NovedadesDialog } from "./NovedadesDialog.jsx";
 import { useNotifStore } from "../../store/notificaciones.js";
 import { rutaSolicitud } from "../../api/solicitudes.js";
-import { formatDistanceToNow } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import { es } from "date-fns/locale";
+
+// Encabezado del grupo por días de calendario locales (no por horas transcurridas).
+const etiquetaGrupo = (fecha) => {
+  const dias = Math.max(0, differenceInCalendarDays(new Date(), new Date(fecha)));
+  if (dias === 0) return "Hoy";
+  if (dias === 1) return "Ayer";
+  if (dias <= 6) {
+    const dia = format(new Date(fecha), "EEEE", { locale: es });
+    return dia.charAt(0).toUpperCase() + dia.slice(1);
+  }
+  const semanas = Math.min(4, Math.floor(dias / 7));
+  return semanas === 1 ? "Hace 1 semana" : `Hace ${semanas} semanas`;
+};
+
+// La lista ya viene ordenada de más nueva a más vieja: los grupos salen contiguos.
+const agruparPorFecha = (lista) => {
+  const grupos = [];
+  for (const n of lista) {
+    const etiqueta = etiquetaGrupo(n.fecha);
+    const ultimo = grupos[grupos.length - 1];
+    if (ultimo?.etiqueta === etiqueta) ultimo.items.push(n);
+    else grupos.push({ etiqueta, items: [n] });
+  }
+  return grupos;
+};
 
 const TIPO_ICON = {
   TICKET_CREADO: <AddCircleOutlineIcon sx={{ fontSize: 18, color: "primary.main" }} />,
@@ -136,125 +162,152 @@ export const NotificationCenter = () => {
               Sin notificaciones
             </Typography>
           ) : (
-            <List dense sx={{ overflow: "auto", flex: 1 }}>
-              {notificaciones.map((n) => {
-                const navegable = Boolean(n.data?.ticketId ?? n.data?.id ?? n.data?.novedad);
-                const detalle = n.detalle ?? n.mensaje;
-                return (
-                  <ListItem
-                    key={n.id}
-                    onClick={() => handleClick(n)}
-                    alignItems="flex-start"
+            <List dense sx={{ overflow: "auto", flex: 1, pt: 0 }}>
+              {agruparPorFecha(notificaciones).map((grupo) => (
+                <Box component="li" key={grupo.etiqueta} sx={{ listStyle: "none" }}>
+                  <ListSubheader
+                    disableGutters
                     sx={{
-                      borderRadius: 2,
-                      mb: 0.75,
-                      px: 1.5,
-                      py: 1.25,
-                      gap: 1.5,
-                      border: "1px solid",
-                      borderColor: n.leida ? "divider" : "transparent",
-                      bgcolor: n.leida ? "transparent" : PRIMARY_ALPHA(0.07),
-                      cursor: navegable ? "pointer" : "default",
-                      "&:hover": { bgcolor: PRIMARY_ALPHA(0.04) },
+                      position: "sticky",
+                      top: 0,
+                      zIndex: 1,
+                      px: 0.5,
+                      py: 0.25,
+                      lineHeight: "24px",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      letterSpacing: 0.5,
+                      color: "text.secondary",
+                      bgcolor: "background.paper",
                     }}
                   >
-                    <Box sx={{ pt: 0.25, flexShrink: 0 }}>
-                      {TIPO_ICON[n.tipo] ?? (
-                        <HelpOutlineIcon sx={{ fontSize: 18, color: "text.disabled" }} />
-                      )}
-                    </Box>
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      {/* Qué pasó + nuevo */}
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <Typography
-                          variant="body2"
-                          fontWeight={n.leida ? 500 : 700}
-                          sx={{ flex: 1 }}
+                    {grupo.etiqueta}
+                  </ListSubheader>
+                  <List dense disablePadding>
+                    {grupo.items.map((n) => {
+                      const navegable = Boolean(n.data?.ticketId ?? n.data?.id ?? n.data?.novedad);
+                      const detalle = n.detalle ?? n.mensaje;
+                      return (
+                        <ListItem
+                          key={n.id}
+                          onClick={() => handleClick(n)}
+                          alignItems="flex-start"
+                          sx={{
+                            borderRadius: 2,
+                            mb: 0.75,
+                            px: 1.5,
+                            py: 1.25,
+                            gap: 1.5,
+                            border: "1px solid",
+                            borderColor: n.leida ? "divider" : "transparent",
+                            bgcolor: n.leida ? "transparent" : PRIMARY_ALPHA(0.07),
+                            cursor: navegable ? "pointer" : "default",
+                            "&:hover": { bgcolor: PRIMARY_ALPHA(0.04) },
+                          }}
                         >
-                          {n.titulo}
-                        </Typography>
-                        {!n.leida && (
-                          <Chip
-                            label="Nuevo"
-                            size="small"
-                            color="primary"
-                            sx={{ height: 18, fontSize: 10 }}
-                          />
-                        )}
-                      </Box>
+                          <Box sx={{ pt: 0.25, flexShrink: 0 }}>
+                            {TIPO_ICON[n.tipo] ?? (
+                              <HelpOutlineIcon sx={{ fontSize: 18, color: "text.disabled" }} />
+                            )}
+                          </Box>
+                          <Box sx={{ flex: 1, minWidth: 0 }}>
+                            {/* Qué pasó + nuevo */}
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                              <Typography
+                                variant="body2"
+                                fontWeight={n.leida ? 500 : 700}
+                                sx={{ flex: 1 }}
+                              >
+                                {n.titulo}
+                              </Typography>
+                              {!n.leida && (
+                                <Chip
+                                  label="Nuevo"
+                                  size="small"
+                                  color="primary"
+                                  sx={{ height: 18, fontSize: 10 }}
+                                />
+                              )}
+                            </Box>
 
-                      {/* Folio + asunto de la solicitud */}
-                      {(n.folio || n.asunto) && (
-                        <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mt: 0.5 }}>
-                          {n.folio && (
-                            <Typography
-                              variant="caption"
-                              fontWeight={700}
-                              color="primary"
-                              sx={{ fontFamily: "monospace", flexShrink: 0 }}
-                            >
-                              {n.folio}
-                            </Typography>
-                          )}
-                          {n.asunto && (
-                            <Typography
-                              variant="body2"
-                              color="text.primary"
+                            {/* Folio + asunto de la solicitud */}
+                            {(n.folio || n.asunto) && (
+                              <Box
+                                sx={{ display: "flex", alignItems: "baseline", gap: 1, mt: 0.5 }}
+                              >
+                                {n.folio && (
+                                  <Typography
+                                    variant="caption"
+                                    fontWeight={700}
+                                    color="primary"
+                                    sx={{ fontFamily: "monospace", flexShrink: 0 }}
+                                  >
+                                    {n.folio}
+                                  </Typography>
+                                )}
+                                {n.asunto && (
+                                  <Typography
+                                    variant="body2"
+                                    color="text.primary"
+                                    sx={{
+                                      overflow: "hidden",
+                                      display: "-webkit-box",
+                                      WebkitLineClamp: 2,
+                                      WebkitBoxOrient: "vertical",
+                                    }}
+                                  >
+                                    {n.asunto}
+                                  </Typography>
+                                )}
+                              </Box>
+                            )}
+
+                            {/* Detalle (estado anterior, técnico, área, paso…) */}
+                            {detalle && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                display="block"
+                                sx={{ mt: 0.25 }}
+                              >
+                                {detalle}
+                              </Typography>
+                            )}
+
+                            {/* Tiempo + abrir */}
+                            <Box
                               sx={{
-                                overflow: "hidden",
-                                display: "-webkit-box",
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: "vertical",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                mt: 0.5,
                               }}
                             >
-                              {n.asunto}
-                            </Typography>
-                          )}
-                        </Box>
-                      )}
-
-                      {/* Detalle (estado anterior, técnico, área, paso…) */}
-                      {detalle && (
-                        <Typography
-                          variant="caption"
-                          color="text.secondary"
-                          display="block"
-                          sx={{ mt: 0.25 }}
-                        >
-                          {detalle}
-                        </Typography>
-                      )}
-
-                      {/* Tiempo + abrir */}
-                      <Box
-                        sx={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          mt: 0.5,
-                        }}
-                      >
-                        <Typography variant="caption" color="text.disabled">
-                          {formatDistanceToNow(new Date(n.id), { addSuffix: true, locale: es })}
-                        </Typography>
-                        {navegable && n.tipo !== "NOVEDAD" && (
-                          <Box
-                            sx={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 0.5,
-                              color: "text.disabled",
-                            }}
-                          >
-                            <Typography variant="caption">Ver solicitud</Typography>
-                            <OpenInNewIcon sx={{ fontSize: 13 }} />
+                              <Typography variant="caption" color="text.disabled">
+                                {format(new Date(n.fecha), "HH:mm")}
+                              </Typography>
+                              {navegable && n.tipo !== "NOVEDAD" && (
+                                <Box
+                                  sx={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 0.5,
+                                    color: "text.disabled",
+                                  }}
+                                >
+                                  <Typography variant="caption">Ver solicitud</Typography>
+                                  <OpenInNewIcon sx={{ fontSize: 13 }} />
+                                </Box>
+                              )}
+                            </Box>
                           </Box>
-                        )}
-                      </Box>
-                    </Box>
-                  </ListItem>
-                );
-              })}
+                        </ListItem>
+                      );
+                    })}
+                  </List>
+                </Box>
+              ))}
             </List>
           )}
         </Box>

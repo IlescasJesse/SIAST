@@ -14,12 +14,13 @@ import catalogosRoutes from "./routes/catalogos.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import recursosRoutes from "./routes/recursos.routes.js";
 import metricasRoutes from "./routes/metricas.routes.js";
+import notificacionesRoutes from "./routes/notificaciones.routes.js";
 import sistemaRoutes from "./routes/sistema.routes.js";
 import * as metricasService from "./services/metricas.service.js";
 import { prisma } from "./config/database.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 import { configurarSockets } from "./sockets/tickets.socket.js";
-import { setIo } from "./services/notificaciones.service.js";
+import { setIo, limpiarNotificacionesViejas } from "./services/notificaciones.service.js";
 import { syncEmpleados } from "./services/sirh.service.js";
 import { initWhatsApp } from "./services/whatsapp.service.js";
 
@@ -82,6 +83,7 @@ app.use("/api/catalogos", catalogosRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/recursos", recursosRoutes);
 app.use("/api/metricas", metricasRoutes);
+app.use("/api/notificaciones", notificacionesRoutes); // panel de notificaciones persistente
 app.use("/api/sistema", sistemaRoutes); // avisos globales lanzados desde el monitor
 
 app.get("/health", (_req, res) => {
@@ -116,6 +118,14 @@ httpServer.listen(port, "0.0.0.0", () => {
       console.error("[SIRH] Error en sync periódico:", err);
     });
   }, SYNC_INTERVAL_MS).unref(); // .unref() para no bloquear el cierre del proceso
+
+  // ── Limpieza diaria: notificaciones con más de 30 días (al arrancar y cada 24 h) ──
+  const limpiarNotificaciones = () =>
+    limpiarNotificacionesViejas()
+      .then((n) => n > 0 && console.log(`[Notificaciones] ${n} notificaciones antiguas eliminadas`))
+      .catch((err) => console.error("[Notificaciones] Error en limpieza:", err));
+  limpiarNotificaciones();
+  setInterval(limpiarNotificaciones, 24 * 60 * 60 * 1000).unref();
 
   // ── Job diario: snapshot de métricas en MetricasHistorial (Phase 4, D-20) ─────
   async function ejecutarSnapshotMetricas(): Promise<void> {

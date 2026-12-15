@@ -59,6 +59,19 @@ export const crearNotificacion = async (params: {
   return prisma.notificacion.create({ data: params });
 };
 
+// Usuarios que reciben los eventos de la sala "admins" (misma regla que sockets/tickets.socket.ts).
+// Cada uno recibe también una fila en BD para que el aviso sobreviva a una recarga.
+const usuariosSalaAdmins = async (excluir: number[] = []): Promise<number[]> => {
+  const usuarios = await prisma.usuario.findMany({
+    where: { activo: true },
+    select: { id: true, rol: true },
+  });
+  return usuarios
+    .filter((u) => u.rol === "ADMIN" || u.rol === "MESA_AYUDA" || u.rol.startsWith("RESPONSABLE_"))
+    .map((u) => u.id)
+    .filter((id) => !excluir.includes(id));
+};
+
 export const emitirTicketNuevo = async (ticket: {
   id: number;
   asunto: string;
@@ -68,19 +81,16 @@ export const emitirTicketNuevo = async (ticket: {
   areaLabel: string;
 }) => {
   const info = await infoTicket(ticket.id);
-  // Crear notificaciones en BD para todos los admins
-  const admins = await prisma.usuario.findMany({
-    where: { rol: "ADMIN", activo: true },
-    select: { id: true },
-  });
+  // Una notificación en BD por cada usuario que recibe el aviso por la sala "admins"
+  const destinatariosAdmin = await usuariosSalaAdmins();
 
   await Promise.all(
-    admins.map((admin) =>
+    destinatariosAdmin.map((usuarioId) =>
       crearNotificacion({
         tipo: "TICKET_CREADO",
         titulo: `Nueva solicitud ${info.ref}`,
         mensaje: `${ticket.asunto} — ${ticket.areaLabel} (${ticket.prioridad})`,
-        usuarioId: admin.id,
+        usuarioId,
         ticketId: ticket.id,
       }),
     ),
@@ -204,10 +214,7 @@ export const emitirPasoListo = async (params: {
   const info = await infoTicket(params.ticketId);
   const rolLabel = LABEL_ROL[params.rolRequerido] ?? params.rolRequerido;
 
-  const destinatarios = await prisma.usuario.findMany({
-    where: { rol: { in: ["ADMIN", "MESA_AYUDA"] }, activo: true },
-    select: { id: true },
-  });
+  const destinatarios = (await usuariosSalaAdmins()).map((id) => ({ id }));
 
   await Promise.all(
     destinatarios.map((u) =>
@@ -260,7 +267,19 @@ export const emitirTicketReasignado = async (params: {
     select: { id: true },
   });
 
+  // El resto de la sala "admins" también recibe el aviso por socket: se persiste igual.
+  const otrosAdmins = await usuariosSalaAdmins(responsablesNuevaArea.map((r) => r.id));
+
   await Promise.all([
+    ...otrosAdmins.map((usuarioId) =>
+      crearNotificacion({
+        tipo: "TICKET_ACTUALIZADO",
+        titulo: `Solicitud ${info.ref} reasignada de área`,
+        mensaje: `"${params.asunto}" pasó de ${params.areaAnteriorNombre} a ${params.areaNuevaNombre} (por ${params.reasignadoPorNombre})`,
+        usuarioId,
+        ticketId: params.ticketId,
+      }),
+    ),
     ...responsablesNuevaArea.map((r) =>
       crearNotificacion({
         tipo: "TICKET_ACTUALIZADO",
@@ -336,7 +355,9 @@ export const emitirCambioEstado = async (params: {
   const tipo =
     params.estadoNuevo === "RESUELTO"
       ? ("TICKET_RESUELTO" as TipoNotificacion)
-      : ("TICKET_ACTUALIZADO" as TipoNotificacion);
+      : params.estadoNuevo === "CANCELADO"
+        ? ("TICKET_CANCELADO" as TipoNotificacion)
+        : ("TICKET_ACTUALIZADO" as TipoNotificacion);
 
   const notifPromises: Promise<unknown>[] = [
     crearNotificacion({
@@ -361,6 +382,40 @@ export const emitirCambioEstado = async (params: {
     );
   }
 
+  // Observadores y resto de la sala "admins": reciben el aviso por socket, se persiste igual
+  const observadores = await prisma.ticketObservador.findMany({
+    where: { ticketId: params.ticketId },
+    select: { empleadoRfc: true },
+  });
+  const mensajeEstado = `${info.asunto}: pasó de ${estadoLabel(params.estadoAnterior)} a ${estadoLabel(params.estadoNuevo)}`;
+  const tituloEstado = `Solicitud ${info.ref} — ${estadoLabel(params.estadoNuevo)}`;
+  const rfcsYaNotificados = new Set([params.empleadoRfc]);
+  observadores
+    .filter((o) => !rfcsYaNotificados.has(o.empleadoRfc))
+    .forEach((o) =>
+      notifPromises.push(
+        crearNotificacion({
+          tipo,
+          titulo: tituloEstado,
+          mensaje: mensajeEstado,
+          empleadoRfc: o.empleadoRfc,
+          ticketId: params.ticketId,
+        }),
+      ),
+    );
+  const adminsEstado = await usuariosSalaAdmins(params.tecnicoId ? [params.tecnicoId] : []);
+  adminsEstado.forEach((usuarioId) =>
+    notifPromises.push(
+      crearNotificacion({
+        tipo,
+        titulo: tituloEstado,
+        mensaje: mensajeEstado,
+        usuarioId,
+        ticketId: params.ticketId,
+      }),
+    ),
+  );
+
   await Promise.all(notifPromises);
 
   const payload = {
@@ -374,10 +429,6 @@ export const emitirCambioEstado = async (params: {
   };
 
   // Observadores: también se enteran del cambio de estado
-  const observadores = await prisma.ticketObservador.findMany({
-    where: { ticketId: params.ticketId },
-    select: { empleadoRfc: true },
-  });
   observadores.forEach((o) =>
     io?.to(`emp:${o.empleadoRfc}`).emit("ticket:estado_cambiado", payload),
   );
@@ -415,4 +466,65 @@ export const emitirObservadorAgregado = async (params: {
     ...info,
     agregadoPor: params.agregadoPorNombre,
   });
+};
+
+// ── Consulta y mantenimiento (panel de notificaciones persistente) ──────────
+
+export const DIAS_RETENCION_NOTIFICACIONES = 30;
+const MAX_LISTA = 300;
+
+const fechaLimite = () => new Date(Date.now() - DIAS_RETENCION_NOTIFICACIONES * 86_400_000);
+
+// Staff: por usuarioId. Empleado/honorario: por RFC.
+const destinatarioDe = (user: { id: number; rol: string; rfc?: string }) =>
+  user.rol === "EMPLEADO" ? { empleadoRfc: user.rfc ?? "__sin_rfc__" } : { usuarioId: user.id };
+
+export const listarNotificaciones = (user: { id: number; rol: string; rfc?: string }) =>
+  prisma.notificacion.findMany({
+    where: { ...destinatarioDe(user), createdAt: { gte: fechaLimite() } },
+    orderBy: { createdAt: "desc" },
+    take: MAX_LISTA,
+    select: {
+      id: true,
+      tipo: true,
+      titulo: true,
+      mensaje: true,
+      leida: true,
+      ticketId: true,
+      createdAt: true,
+      ticket: {
+        select: {
+          folio: true,
+          asunto: true,
+          area: { select: { label: true } },
+          empleado: { select: { nombreCompleto: true } },
+        },
+      },
+    },
+  });
+
+export const marcarNotificacionLeida = async (
+  user: { id: number; rol: string; rfc?: string },
+  id: number,
+) => {
+  const r = await prisma.notificacion.updateMany({
+    where: { id, ...destinatarioDe(user) },
+    data: { leida: true },
+  });
+  return r.count > 0;
+};
+
+export const marcarTodasNotificacionesLeidas = (user: {
+  id: number;
+  rol: string;
+  rfc?: string;
+}) =>
+  prisma.notificacion.updateMany({
+    where: { ...destinatarioDe(user), leida: false },
+    data: { leida: true },
+  });
+
+export const limpiarNotificacionesViejas = async () => {
+  const r = await prisma.notificacion.deleteMany({ where: { createdAt: { lt: fechaLimite() } } });
+  return r.count;
 };

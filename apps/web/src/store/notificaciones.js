@@ -24,7 +24,8 @@ const meToca = (novedad, user) =>
   (novedad.audiencia === "EMPLEADOS" && user.rol === "EMPLEADO") ||
   (novedad.audiencia === "STAFF" && user.rol !== "EMPLEADO");
 const notifDeNovedad = (n, vista) => ({
-  id: new Date(n.createdAt).getTime(),
+  id: `nov-${n.id}`,
+  fecha: new Date(n.createdAt).getTime(),
   tipo: "NOVEDAD",
   titulo: n.version ? `${n.titulo} (v${n.version})` : n.titulo,
   mensaje: n.puntos?.[0] ?? n.mensaje,
@@ -32,7 +33,26 @@ const notifDeNovedad = (n, vista) => ({
   data: { novedad: n },
 });
 
+// ── Notificaciones persistentes (BD, últimos 30 días) ────────────────────────
+const notifDeApi = (n) => ({
+  id: `n-${n.id}`,
+  dbId: n.id,
+  fecha: new Date(n.createdAt).getTime(),
+  tipo: n.tipo,
+  titulo: n.titulo,
+  mensaje: n.mensaje,
+  folio: n.folio ?? null,
+  asunto: n.asunto ?? "",
+  area: n.area ?? null,
+  leida: n.leida,
+  data: n.ticketId ? { ticketId: n.ticketId, folio: n.folio ?? undefined } : undefined,
+});
+
+const contarNoLeidas = (lista) => lista.filter((n) => !n.leida).length;
+const porFechaDesc = (a, b) => b.fecha - a.fecha;
+
 let socket = null;
+let timerRefresco = null;
 
 const ICONOS = {
   TICKET_CREADO: "🎫",
@@ -104,13 +124,21 @@ export const useNotifStore = create((set, get) => ({
         const lista = data.novedades ?? [];
         const items = lista.map((n) => notifDeNovedad(n, vistas.includes(n.id)));
         const sinVer = lista.find((n) => !vistas.includes(n.id));
-        set((s) => ({
-          notificaciones: [...s.notificaciones, ...items].sort((a, b) => b.id - a.id),
-          noLeidas: s.noLeidas + items.filter((i) => !i.leida).length,
-          novedadAbierta: s.novedadAbierta ?? sinVer ?? null,
-        }));
+        set((s) => {
+          const nuevas = items.filter((i) => !s.notificaciones.some((n) => n.id === i.id));
+          const notificaciones = [...s.notificaciones, ...nuevas].sort(porFechaDesc);
+          return {
+            notificaciones,
+            noLeidas: contarNoLeidas(notificaciones),
+            novedadAbierta: s.novedadAbierta ?? sinVer ?? null,
+          };
+        });
       })
       .catch(() => {});
+
+    // Historial persistente del usuario; también al reconectar para recuperar lo perdido.
+    get().refrescar();
+    socket.io.on("reconnect", () => get().refrescar());
 
     socket.on("connect", () => {
       if (
@@ -133,11 +161,19 @@ export const useNotifStore = create((set, get) => ({
         notif.folio ? `${notif.titulo} — ${notif.folio}` : notif.titulo,
         [notif.asunto, notif.detalle ?? notif.mensaje].filter(Boolean).join("\n"),
       );
+      // Aviso provisional: el servidor ya lo guardó en BD; en un momento se reemplaza por
+      // la fila real (con su id y fecha) al refrescar el historial.
+      const ahora = Date.now();
       set((s) => ({
-        notificaciones: [{ ...notif, id: Date.now(), leida: false }, ...s.notificaciones],
+        notificaciones: [
+          { ...notif, id: `tmp-${ahora}-${Math.random()}`, fecha: ahora, leida: false },
+          ...s.notificaciones,
+        ],
         noLeidas: s.noLeidas + 1,
         ticketsVersion: s.ticketsVersion + 1,
       }));
+      clearTimeout(timerRefresco);
+      timerRefresco = setTimeout(() => get().refrescar(), 1200);
     };
 
     // Cada aviso de solicitud lleva: titulo (qué pasó), folio, asunto y detalle.
@@ -254,6 +290,22 @@ export const useNotifStore = create((set, get) => ({
     set({ socket });
   },
 
+  // Carga el historial persistente y lo mezcla con las novedades. La lista del servidor es la
+  // fuente de verdad: reemplaza a los avisos provisionales que llegaron por socket.
+  refrescar: async () => {
+    try {
+      const { data } = await api.get("/api/notificaciones");
+      const delServidor = (data.notificaciones ?? []).map(notifDeApi);
+      set((s) => {
+        const novedades = s.notificaciones.filter((n) => n.tipo === "NOVEDAD");
+        const notificaciones = [...novedades, ...delServidor].sort(porFechaDesc);
+        return { notificaciones, noLeidas: contarNoLeidas(notificaciones) };
+      });
+    } catch {
+      /* sin red o sesión vencida: se queda lo que ya hay en pantalla */
+    }
+  },
+
   abrirNovedad: (novedad) => set({ novedadAbierta: novedad }),
 
   // Cierra la ventana y marca la novedad como vista (no vuelve a abrirse sola).
@@ -276,23 +328,29 @@ export const useNotifStore = create((set, get) => ({
   },
 
   desconectar: () => {
+    clearTimeout(timerRefresco);
     socket?.disconnect();
     socket = null;
     set({ socket: null, notificaciones: [], noLeidas: 0, usuario: null, novedadAbierta: null });
   },
 
-  marcarLeida: (id) =>
+  marcarLeida: (id) => {
+    const actual = get().notificaciones.find((n) => n.id === id);
+    if (!actual || actual.leida) return;
     set((s) => {
-      const yaLeida = s.notificaciones.find((n) => n.id === id)?.leida;
-      return {
-        notificaciones: s.notificaciones.map((n) => (n.id === id ? { ...n, leida: true } : n)),
-        noLeidas: yaLeida ? s.noLeidas : Math.max(0, s.noLeidas - 1),
-      };
-    }),
+      const notificaciones = s.notificaciones.map((n) => (n.id === id ? { ...n, leida: true } : n));
+      return { notificaciones, noLeidas: contarNoLeidas(notificaciones) };
+    });
+    // Las novedades se marcan vistas al cerrar su ventana; los avisos provisionales aún no
+    // tienen fila en BD. Solo los avisos de BD llaman a la API.
+    if (actual.dbId) api.patch(`/api/notificaciones/${actual.dbId}/leida`).catch(() => {});
+  },
 
-  marcarTodasLeidas: () =>
+  marcarTodasLeidas: () => {
     set((s) => ({
       notificaciones: s.notificaciones.map((n) => ({ ...n, leida: true })),
       noLeidas: 0,
-    })),
+    }));
+    api.patch("/api/notificaciones/leidas").catch(() => {});
+  },
 }));
