@@ -2,6 +2,11 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.23.0 — 2026-12-15 · MENOR
+
+- Actualizar la prueba de preguntas guía de Equipos a las nuevas opciones de Impresora (tests) — Jesse Ilescas (`3433ca6`)
+- Guardar las notificaciones 30 días y agruparlas por Hoy, Ayer, día y semanas (Notificaciones) — Jesse Ilescas (`12fbe8f`)
+
 ## v1.22.3 — 2026-12-15 · ARREGLO
 
 - Corregir filas que desaparecían al pasar el mouse en las tablas de eficiencia y rendimiento (Métricas) — Jesse Ilescas (`a12c46d`)
