@@ -66,6 +66,7 @@ export const listarHonorarios = async (_req: Request, res: Response, next: NextF
         areaId: e.areaId,
         activo: e.activo,
         perfilCompleto: e.perfilCompleto,
+        limiteTicketsActivos: e.limiteTicketsActivos,
       })),
     );
   } catch (err) {

@@ -27,6 +27,8 @@ import {
   DialogActions,
   FormControlLabel,
   Switch,
+  Select,
+  MenuItem,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
@@ -34,8 +36,12 @@ import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import { BuildingViewer } from "../components/Building3D/BuildingViewer.jsx";
 import { getAreas } from "../api/catalogos.js";
 import { getHonorarios, createHonorarios, updateHonorarios } from "../api/empleados.js";
+import { setLimiteTicketsEmpleado } from "../api/admin.js";
 import { avisar } from "../store/dialogs.js";
-import { MAX_TICKETS_ACTIVOS_EMPLEADO } from "@stf/shared";
+import { useAuthStore } from "../store/auth.js";
+import { MAX_TICKETS_ACTIVOS_EMPLEADO, limiteTicketsEmpleado } from "@stf/shared";
+
+const OPCIONES_LIMITE = [5, 6, 8, 10, 15, 20];
 import { filtrarAreas } from "../utils/busquedaAreas.js";
 
 const RFC_REGEX = /^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/;
@@ -85,6 +91,7 @@ const normalizar = (t) =>
 export const HonorariosPage = () => {
   const [areas, setAreas] = useState([]);
   const [lista, setLista] = useState([]);
+  const esAdmin = useAuthStore((s) => s.user?.rol) === "ADMIN";
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(FORM_VACIO);
@@ -142,6 +149,27 @@ export const HonorariosPage = () => {
       ].some((v) => normalizar(v).includes(q)),
     );
   }, [lista, busqueda]);
+
+  const cambiarLimite = async (h, valor) => {
+    const limite = valor === "" ? null : Number(valor);
+    try {
+      const res = await setLimiteTicketsEmpleado(h.rfc, limite);
+      setLista((prev) =>
+        prev.map((x) =>
+          x.rfc === h.rfc ? { ...x, limiteTicketsActivos: res.limiteTicketsActivos } : x,
+        ),
+      );
+      avisar({
+        mensaje: `Límite de ${h.nombreCompleto}: ${limiteTicketsEmpleado(res.limiteTicketsActivos)} solicitudes activas`,
+        severidad: "success",
+      });
+    } catch (err) {
+      avisar({
+        mensaje: err.response?.data?.error ?? "No se pudo cambiar el límite",
+        severidad: "error",
+      });
+    }
+  };
 
   const abrirEdicion = (h) => {
     // Registros viejos pueden no traer nombre/apellidos separados: se parte el completo
@@ -444,13 +472,14 @@ export const HonorariosPage = () => {
                     <TableCell>Ubicación</TableCell>
                     <TableCell>Observaciones</TableCell>
                     <TableCell>Estado</TableCell>
+                    <TableCell>Límite solicitudes</TableCell>
                     <TableCell align="right" />
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {filtrados.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={8}>
+                      <TableCell colSpan={9}>
                         <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
                           Sin resultados para «{busqueda}».
                         </Typography>
@@ -509,6 +538,34 @@ export const HonorariosPage = () => {
                             color={h.perfilCompleto ? "success" : "default"}
                             variant={h.perfilCompleto ? "filled" : "outlined"}
                           />
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {esAdmin ? (
+                          <Select
+                            size="small"
+                            value={h.limiteTicketsActivos ?? ""}
+                            displayEmpty
+                            onChange={(e) => cambiarLimite(h, e.target.value)}
+                            sx={{ minWidth: 150, fontSize: 13 }}
+                          >
+                            <MenuItem value="">
+                              {MAX_TICKETS_ACTIVOS_EMPLEADO} (predeterminado)
+                            </MenuItem>
+                            {OPCIONES_LIMITE.map((n) => (
+                              <MenuItem key={n} value={n}>
+                                {n}
+                              </MenuItem>
+                            ))}
+                            {h.limiteTicketsActivos != null &&
+                              !OPCIONES_LIMITE.includes(h.limiteTicketsActivos) && (
+                                <MenuItem value={h.limiteTicketsActivos}>
+                                  {h.limiteTicketsActivos}
+                                </MenuItem>
+                              )}
+                          </Select>
+                        ) : (
+                          limiteTicketsEmpleado(h.limiteTicketsActivos)
                         )}
                       </TableCell>
                       <TableCell align="right">
