@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.25.0 — 2026-12-29 · MENOR
+
+- Permitir que el Administrador suba el límite de solicitudes activas al personal de honorarios (Honorarios) — Jesse Ilescas (`c1eb4ee`)
+
 ## v1.24.0 — 2026-12-29 · MENOR
 
 - Permitir que el Administrador suba el límite de solicitudes activas por empleado (Admin SIRH) — Jesse Ilescas (`c0a7e15`)
