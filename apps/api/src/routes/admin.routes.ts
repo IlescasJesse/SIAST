@@ -59,6 +59,8 @@ const listarAreasSoporte = async (_req: Request, res: Response, next: NextFuncti
 router.get("/sirh/status", accesoAdmin, adminCtrl.sirhSyncStatus);
 router.post("/sirh/sync", accesoAdmin, adminCtrl.sirhSyncNow);
 router.get("/sirh/empleados", accesoAdmin, adminCtrl.sirhEmpleados);
+// Límite personal de solicitudes activas: solo ADMIN real (no por permiso extra)
+router.patch("/empleados/:rfc/limite-tickets", soloAdminReal, adminCtrl.setLimiteTickets);
 
 // ── Procesos de flujo ─────────────────────────────────────────────────────────
 router.get("/procesos", gestionProcesos, procesosCtrl.listar);

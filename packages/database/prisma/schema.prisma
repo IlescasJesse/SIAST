@@ -222,6 +222,9 @@ model Empleado {
   esHonorarios          Boolean @default(false)
   // Notas libres de quien registra al honorario (ADMIN/Mesa de Ayuda).
   observaciones         String? @db.VarChar(500)
+  // Límite de solicitudes activas propio de este empleado (solo ADMIN lo cambia).
+  // null = usar el predeterminado de @stf/shared (MAX_TICKETS_ACTIVOS_EMPLEADO).
+  limiteTicketsActivos  Int?    @map("limite_tickets_activos")
 
   // Datos extendidos del SIRH
   sirhId         String?      @unique @db.VarChar(24) // _id de MongoDB en SIRH

@@ -327,6 +327,16 @@ export type Notificacion = z.infer<typeof NotificacionSchema>;
  */
 export const MAX_TICKETS_ACTIVOS_EMPLEADO = 4;
 
+/** Tope absoluto que un ADMIN puede asignar como límite personal de solicitudes activas. */
+export const LIMITE_TICKETS_MAX = 20;
+
+/** Límite efectivo de un empleado: su límite propio (entero >= 1) o el predeterminado. */
+export function limiteTicketsEmpleado(limite?: number | null): number {
+  return typeof limite === "number" && Number.isInteger(limite) && limite >= 1
+    ? limite
+    : MAX_TICKETS_ACTIVOS_EMPLEADO;
+}
+
 /**
  * Adjuntos de solicitudes y comentarios. La API es la que valida (extensión,
  * tipo y firma del archivo); el frontend usa estas constantes solo para UX.

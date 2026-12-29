@@ -3,6 +3,47 @@ import { syncEmpleados, syncStatus } from "../services/sirh.service.js";
 import { getWaStatus } from "../services/whatsapp.service.js";
 import { prisma } from "../config/database.js";
 import { getIo } from "../services/notificaciones.service.js";
+import { LIMITE_TICKETS_MAX } from "@stf/shared";
+
+/**
+ * PATCH /api/admin/empleados/:rfc/limite-tickets  (solo ADMIN)
+ * Body { limite: number | null }. null = volver al predeterminado de @stf/shared.
+ */
+export const setLimiteTickets = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const rfc = String(req.params.rfc ?? "").trim().toUpperCase();
+    const { limite } = (req.body ?? {}) as { limite?: unknown };
+
+    if (
+      limite !== null &&
+      (typeof limite !== "number" ||
+        !Number.isInteger(limite) ||
+        limite < 1 ||
+        limite > LIMITE_TICKETS_MAX)
+    ) {
+      res.status(400).json({
+        error: "Datos inválidos",
+        fieldErrors: { limite: [`Debe ser null o un entero entre 1 y ${LIMITE_TICKETS_MAX}`] },
+      });
+      return;
+    }
+
+    const existe = await prisma.empleado.findUnique({ where: { rfc }, select: { id: true } });
+    if (!existe) {
+      res.status(404).json({ error: "Empleado no encontrado" });
+      return;
+    }
+
+    const actualizado = await prisma.empleado.update({
+      where: { rfc },
+      data: { limiteTicketsActivos: limite as number | null },
+      select: { rfc: true, limiteTicketsActivos: true },
+    });
+    res.json({ data: actualizado });
+  } catch (err) {
+    next(err);
+  }
+};
 
 /**
  * GET /api/admin/sirh/status
@@ -98,6 +139,7 @@ export const sirhEmpleados = async (req: Request, res: Response, next: NextFunct
           piso:          true,
           numEmpleado:   true,
           updatedAt:     true,
+          limiteTicketsActivos: true,
         },
       }),
     ]);

@@ -502,7 +502,7 @@ export const PerfilPage = () => {
                     Solicitudes activas
                   </Typography>
                   <Typography variant="body2">
-                    {user?.ticketsActivos ?? 0} / {MAX_TICKETS_ACTIVOS_EMPLEADO}
+                    {user?.ticketsActivos ?? 0} / {user?.limiteTickets ?? MAX_TICKETS_ACTIVOS_EMPLEADO}
                   </Typography>
                 </Grid>
               </>

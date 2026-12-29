@@ -7,7 +7,7 @@ import {
   FOLIO_PREFIX,
   HoraSchema,
   LABEL_SUBCATEGORIA,
-  MAX_TICKETS_ACTIVOS_EMPLEADO,
+  limiteTicketsEmpleado,
   SUB_TIPOS_POR_SUBCATEGORIA,
   SUBCATEGORIAS_SUBTIPO_OBLIGATORIO,
   CATEGORIAS_ACTIVAS,
@@ -405,11 +405,14 @@ export const crearTicket = async (
         estado: { notIn: ["RESUELTO", "CANCELADO"] },
       },
     });
-    if (activos >= MAX_TICKETS_ACTIVOS_EMPLEADO) {
+    const propio = await prisma.empleado.findUnique({
+      where: { rfc: empleadoRfc },
+      select: { limiteTicketsActivos: true },
+    });
+    const limite = limiteTicketsEmpleado(propio?.limiteTicketsActivos);
+    if (activos >= limite) {
       throw Object.assign(
-        new Error(
-          `Límite de solicitudes activas alcanzado (máximo ${MAX_TICKETS_ACTIVOS_EMPLEADO})`,
-        ),
+        new Error(`Límite de solicitudes activas alcanzado (máximo ${limite})`),
         { status: 403 },
       );
     }

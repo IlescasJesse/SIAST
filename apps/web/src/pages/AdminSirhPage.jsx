@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Box, Typography, Button, Chip, Alert, CircularProgress,
   Table, TableHead, TableBody, TableRow, TableCell, TablePagination,
-  TextField, InputAdornment, Stack, Divider, Tooltip, IconButton,
+  Select, MenuItem, TextField, InputAdornment, Stack, Divider, Tooltip, IconButton,
   Card, CardContent, Grid,
   Dialog, DialogTitle, DialogContent, DialogActions,
 } from "@mui/material";
@@ -17,10 +17,18 @@ import WarningIcon from "@mui/icons-material/Warning";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import DownloadIcon from "@mui/icons-material/Download";
 import * as XLSX from "xlsx";
-import { getSirhStatus, triggerSirhSync, getSirhEmpleados } from "../api/admin.js";
+import {
+  getSirhStatus,
+  triggerSirhSync,
+  getSirhEmpleados,
+  setLimiteTicketsEmpleado,
+} from "../api/admin.js";
 import { useNotifStore } from "../store/notificaciones.js";
+import { useAuthStore } from "../store/auth.js";
+import { MAX_TICKETS_ACTIVOS_EMPLEADO, limiteTicketsEmpleado } from "@stf/shared";
 
 const PISOS = { PB: "PB", NIVEL_1: "N1", NIVEL_2: "N2", NIVEL_3: "N3" };
+const OPCIONES_LIMITE = [5, 6, 8, 10, 15, 20];
 
 function StatCard({ icon, label, value, color = "text.primary", onClick }) {
   return (
@@ -68,6 +76,24 @@ export function AdminSirhPage() {
   const [syncMsg, setSyncMsg]     = useState("");
   const [erroresOpen, setErroresOpen] = useState(false);
   const searchTimer             = useRef(null);
+  const esAdmin = useAuthStore((s) => s.user?.rol) === "ADMIN";
+
+  const handleLimite = async (emp, valor) => {
+    const limite = valor === "" ? null : Number(valor);
+    try {
+      const res = await setLimiteTicketsEmpleado(emp.rfc, limite);
+      setRows((prev) =>
+        prev.map((r) =>
+          r.rfc === emp.rfc ? { ...r, limiteTicketsActivos: res.limiteTicketsActivos } : r,
+        ),
+      );
+      setSyncMsg(
+        `Límite de ${emp.nombreCompleto}: ${limiteTicketsEmpleado(res.limiteTicketsActivos)} solicitudes activas`,
+      );
+    } catch (e) {
+      setError(e?.response?.data?.error ?? "No se pudo cambiar el límite");
+    }
+  };
 
   const loadStatus = useCallback(async () => {
     try {
@@ -152,6 +178,7 @@ export function AdminSirhPage() {
         Piso: emp.piso ?? "",
         Teléfono: emp.telefono ?? "",
         Email: emp.email ?? "",
+        "Límite solicitudes": limiteTicketsEmpleado(emp.limiteTicketsActivos),
         Actualizado: emp.updatedAt ? new Date(emp.updatedAt).toLocaleString("es-MX") : "",
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
@@ -321,19 +348,20 @@ export function AdminSirhPage() {
               <TableCell sx={{ fontWeight: 700 }}>Piso</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Teléfono</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Email</TableCell>
+              <TableCell sx={{ fontWeight: 700 }}>Límite solicitudes</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Actualizado</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
+                <TableCell colSpan={9} align="center" sx={{ py: 4 }}>
                   <CircularProgress size={28} />
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                <TableCell colSpan={9} align="center" sx={{ py: 4, color: "text.secondary" }}>
                   {search ? "Sin resultados para la búsqueda" : "No hay empleados sincronizados aún"}
                 </TableCell>
               </TableRow>
@@ -357,6 +385,32 @@ export function AdminSirhPage() {
                   </TableCell>
                   <TableCell>{emp.telefono ?? "—"}</TableCell>
                   <TableCell sx={{ fontSize: 12 }}>{emp.email ?? "—"}</TableCell>
+                  <TableCell>
+                    {esAdmin ? (
+                      <Select
+                        size="small"
+                        value={emp.limiteTicketsActivos ?? ""}
+                        displayEmpty
+                        onChange={(e) => handleLimite(emp, e.target.value)}
+                        sx={{ minWidth: 150, fontSize: 13 }}
+                      >
+                        <MenuItem value="">{MAX_TICKETS_ACTIVOS_EMPLEADO} (predeterminado)</MenuItem>
+                        {OPCIONES_LIMITE.map((n) => (
+                          <MenuItem key={n} value={n}>
+                            {n}
+                          </MenuItem>
+                        ))}
+                        {emp.limiteTicketsActivos != null &&
+                          !OPCIONES_LIMITE.includes(emp.limiteTicketsActivos) && (
+                            <MenuItem value={emp.limiteTicketsActivos}>
+                              {emp.limiteTicketsActivos}
+                            </MenuItem>
+                          )}
+                      </Select>
+                    ) : (
+                      limiteTicketsEmpleado(emp.limiteTicketsActivos)
+                    )}
+                  </TableCell>
                   <TableCell sx={{ fontSize: 11, color: "text.secondary", whiteSpace: "nowrap" }}>
                     {fmtDate(emp.updatedAt)}
                   </TableCell>

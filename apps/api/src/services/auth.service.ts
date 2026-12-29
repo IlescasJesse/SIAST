@@ -1,7 +1,7 @@
 import bcrypt from "bcrypt";
 import { prisma } from "../config/database.js";
 import { signToken } from "../config/jwt.js";
-import { LABEL_PISO } from "@stf/shared";
+import { LABEL_PISO, limiteTicketsEmpleado } from "@stf/shared";
 import { fetchEmpleadoByRfc } from "./sirh.service.js";
 import { crearSesion, registrarAcceso } from "./sesiones.service.js";
 
@@ -99,6 +99,7 @@ export const loginRFC = async (rfc: string, meta: RequestMeta = {}) => {
       puesto: empleado.puesto ?? null,
       rol: "EMPLEADO" as const,
       ticketsActivos,
+      limiteTickets: limiteTicketsEmpleado(empleado.limiteTicketsActivos),
       perfilCompleto: empleado.perfilCompleto,
     },
   };

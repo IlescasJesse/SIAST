@@ -397,7 +397,7 @@ export const SolicitudNewPage = () => {
   const { ConfirmDialog } = useUnsavedChanges(isDirty);
 
   const puedeCrear =
-    user?.rol !== "EMPLEADO" || (user?.ticketsActivos ?? 0) < MAX_TICKETS_ACTIVOS_EMPLEADO;
+    user?.rol !== "EMPLEADO" || (user?.ticketsActivos ?? 0) < (user?.limiteTickets ?? MAX_TICKETS_ACTIVOS_EMPLEADO);
 
   // Serializar campos adicionales a JSON
   const buildRecursosAdicionales = () => {
@@ -750,9 +750,9 @@ export const SolicitudNewPage = () => {
                 )}
                 {campoHorario}
                 {user?.rol === "EMPLEADO" &&
-                  user.ticketsActivos >= MAX_TICKETS_ACTIVOS_EMPLEADO && (
+                  user.ticketsActivos >= (user.limiteTickets ?? MAX_TICKETS_ACTIVOS_EMPLEADO) && (
                     <Alert severity="warning">
-                      Tienes {MAX_TICKETS_ACTIVOS_EMPLEADO} solicitudes activas. Solo puedes crear
+                      Tienes {user.limiteTickets ?? MAX_TICKETS_ACTIVOS_EMPLEADO} solicitudes activas. Solo puedes crear
                       una nueva cuando alguna sea resuelta.
                     </Alert>
                   )}

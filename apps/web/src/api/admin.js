@@ -27,3 +27,5 @@ export const getAreasSoporte = () =>
 export const getSirhStatus = () => api.get("/api/admin/sirh/status").then((r) => r.data.data);
 export const triggerSirhSync = () => api.post("/api/admin/sirh/sync").then((r) => r.data);
 export const getSirhEmpleados = (params) => api.get("/api/admin/sirh/empleados", { params }).then((r) => r.data);
+export const setLimiteTicketsEmpleado = (rfc, limite) =>
+  api.patch(`/api/admin/empleados/${rfc}/limite-tickets`, { limite }).then((r) => r.data.data);

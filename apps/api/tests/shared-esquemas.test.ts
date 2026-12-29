@@ -12,6 +12,8 @@ import {
   EstadoTicketSchema,
   RolSchema,
   MAX_TICKETS_ACTIVOS_EMPLEADO,
+  LIMITE_TICKETS_MAX,
+  limiteTicketsEmpleado,
   ADJUNTOS_TIPOS,
   ADJUNTOS_MAX_ARCHIVOS,
   ADJUNTOS_MAX_BYTES,
@@ -93,6 +95,14 @@ describe("Catálogos de estado, prioridad y rol", () => {
 });
 
 describe("Reglas de negocio", () => {
+  it("limiteTicketsEmpleado: límite propio válido o predeterminado", () => {
+    assert.equal(limiteTicketsEmpleado(null), MAX_TICKETS_ACTIVOS_EMPLEADO);
+    assert.equal(limiteTicketsEmpleado(undefined), MAX_TICKETS_ACTIVOS_EMPLEADO);
+    assert.equal(limiteTicketsEmpleado(0), MAX_TICKETS_ACTIVOS_EMPLEADO);
+    assert.equal(limiteTicketsEmpleado(2.5), MAX_TICKETS_ACTIVOS_EMPLEADO);
+    assert.equal(limiteTicketsEmpleado(8), 8);
+    assert.equal(LIMITE_TICKETS_MAX, 20);
+  });
   it("MAX_TICKETS_ACTIVOS_EMPLEADO es 4", () => {
     assert.equal(MAX_TICKETS_ACTIVOS_EMPLEADO, 4);
   });
