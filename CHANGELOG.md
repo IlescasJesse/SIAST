@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v1.24.0 — 2026-12-29 · MENOR
+
+- Permitir que el Administrador suba el límite de solicitudes activas por empleado (Admin SIRH) — Jesse Ilescas (`c0a7e15`)
+
 ## v1.23.1 — 2026-12-15 · ARREGLO
 
 - Mostrar cada correo en su renglón con etiqueta Institucional o Personal, sin repetidos, y ensanchar la columna de correo (Honorarios) — Jesse Ilescas (`59ecc31`)
